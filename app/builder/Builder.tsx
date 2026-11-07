@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import type { Bead, BuilderData, SizeOption } from "@/lib/types";
+import CheckoutPanel from "./CheckoutPanel";
+
 
 const rupiah = (n: number) => "Rp " + new Intl.NumberFormat("id-ID").format(n);
 
@@ -277,9 +279,13 @@ export default function Builder({ data }: { data: BuilderData }) {
           </p>
         )}
 
-        <button type="button" disabled className="bg-foreground px-6 py-3 text-background opacity-40">
-          Lanjut Pesan (segera hadir)
-        </button>
+          <CheckoutPanel
+     batch={data.batch}
+     productId={product.id}
+     sizeId={size.id}
+     beadIds={design}
+     totalPrice={totalPrice}
+   />
       </section>
 
       <section>

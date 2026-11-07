@@ -29,8 +29,44 @@ export type Bead = {
   stockQty: number;
 };
 
+export type Batch = {
+  id: string;
+  name: string;
+  closeAt: string;
+  estimatedReadyAt: string | null;
+};
+
 export type BuilderData = {
   products: ProductType[];
   categories: Category[];
   beads: Bead[];
+  batch: Batch | null;
+};
+
+export type OrderDetail = {
+  code: string;
+  status: string;
+  paymentMethod: "cash" | "qris";
+  totalPrice: number;
+  beadCount: number;
+  expiresAt: string | null;
+  createdAt: string;
+  batchName: string;
+  estimatedReadyAt: string | null;
+  productName: string;
+  sizeLabel: string;
+  items: {
+    position: number;
+    name: string | null;
+    labelChar: string | null;
+    colorHex: string | null;
+    unitPrice: number;
+  }[];
+  lastRejectReason: string | null;
+};
+
+export type PaymentSettings = {
+  merchantName: string;
+  qrisImageUrl: string;
+  instructions: string | null;
 };

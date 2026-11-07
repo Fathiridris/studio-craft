@@ -1,8 +1,27 @@
 import { pool } from "@/lib/db";
-import type { BuilderData } from "@/lib/types";
+import type { Batch, BuilderData, OrderDetail, PaymentSettings } from "@/lib/types";
+
+export async function getOpenBatch(): Promise<Batch | null> {
+  const { rows } = await pool.query(
+    `SELECT id, name, close_at,
+            to_char(estimated_ready_at, 'YYYY-MM-DD') AS estimated_ready_at
+       FROM preorder_batches
+      WHERE status = 'open' AND now() BETWEEN open_at AND close_at
+      ORDER BY close_at
+      LIMIT 1`
+  );
+  const b = rows[0];
+  if (!b) return null;
+  return {
+    id: b.id,
+    name: b.name,
+    closeAt: new Date(b.close_at).toISOString(),
+    estimatedReadyAt: b.estimated_ready_at,
+  };
+}
 
 export async function getBuilderData(): Promise<BuilderData> {
-  const [pt, so, bc, be] = await Promise.all([
+  const [pt, so, bc, be, batch] = await Promise.all([
     pool.query(
       `SELECT id, code, name, layout, base_price FROM product_types
        WHERE is_active
@@ -17,6 +36,7 @@ export async function getBuilderData(): Promise<BuilderData> {
       `SELECT id, category_id, name, label_char, color_hex, image_url, price, width_mm, stock_qty
        FROM beads WHERE is_active ORDER BY name`
     ),
+    getOpenBatch(),
   ]);
 
   return {
@@ -48,5 +68,75 @@ export async function getBuilderData(): Promise<BuilderData> {
       widthMm: Number(b.width_mm),
       stockQty: b.stock_qty,
     })),
+    batch,
+  };
+}
+
+export async function getOrderByCode(code: string): Promise<OrderDetail | null> {
+  const o = await pool.query(
+    `SELECT o.id, o.order_code, o.status, o.payment_method, o.total_price,
+            o.bead_count, o.expires_at, o.created_at,
+            pb.name AS batch_name,
+            to_char(pb.estimated_ready_at, 'YYYY-MM-DD') AS estimated_ready_at,
+            pt.name AS product_name, so.label AS size_label
+       FROM orders o
+       JOIN preorder_batches pb ON pb.id = o.batch_id
+       JOIN product_types pt ON pt.id = o.product_type_id
+       JOIN size_options so ON so.id = o.size_option_id
+      WHERE o.order_code = $1`,
+    [code]
+  );
+  const r = o.rows[0];
+  if (!r) return null;
+
+  const [items, rejected] = await Promise.all([
+    pool.query(
+      `SELECT oi.position, oi.unit_price, b.name, b.label_char, b.color_hex
+         FROM order_items oi
+         LEFT JOIN beads b ON b.id = oi.bead_id
+        WHERE oi.order_id = $1
+        ORDER BY oi.position`,
+      [r.id]
+    ),
+    pool.query(
+      `SELECT reject_reason FROM payments
+        WHERE order_id = $1 AND status = 'rejected' AND reject_reason IS NOT NULL
+        ORDER BY created_at DESC LIMIT 1`,
+      [r.id]
+    ),
+  ]);
+
+  return {
+    code: r.order_code,
+    status: r.status,
+    paymentMethod: r.payment_method,
+    totalPrice: r.total_price,
+    beadCount: r.bead_count,
+    expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
+    createdAt: new Date(r.created_at).toISOString(),
+    batchName: r.batch_name,
+    estimatedReadyAt: r.estimated_ready_at,
+    productName: r.product_name,
+    sizeLabel: r.size_label,
+    items: items.rows.map((i) => ({
+      position: i.position,
+      name: i.name,
+      labelChar: i.label_char,
+      colorHex: i.color_hex,
+      unitPrice: i.unit_price,
+    })),
+    lastRejectReason: rejected.rows[0]?.reject_reason ?? null,
+  };
+}
+
+export async function getPaymentSettings(): Promise<PaymentSettings> {
+  const { rows } = await pool.query(
+    `SELECT merchant_name, qris_image_url, instructions FROM payment_settings LIMIT 1`
+  );
+  const r = rows[0];
+  return {
+    merchantName: r?.merchant_name ?? "Studio Craft",
+    qrisImageUrl: r?.qris_image_url ?? "",
+    instructions: r?.instructions ?? null,
   };
 }

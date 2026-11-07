@@ -1,0 +1,129 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import { getOrderByCode, getPaymentSettings } from "@/lib/queries";
+import { formatDate, formatDateTime, rupiah } from "@/lib/format";
+import ProofForm from "./ProofForm";
+
+const STATUS_LABEL: Record<string, string> = {
+  pending_payment: "Menunggu Pembayaran",
+  awaiting_verification: "Menunggu Verifikasi",
+  confirmed: "Terkonfirmasi",
+  in_production: "Diproduksi",
+  ready: "Siap Diambil",
+  completed: "Selesai",
+  expired: "Kedaluwarsa",
+  cancelled: "Dibatalkan",
+};
+
+async function OrderView({ params }: { params: Promise<{ code: string }> }) {
+  const { code: rawCode } = await params;
+  const code = decodeURIComponent(rawCode).toUpperCase();
+  if (!/^SC-[A-Z2-9]{6}$/.test(code)) notFound();
+
+  await connection();
+  const order = await getOrderByCode(code);
+  if (!order) notFound();
+
+  const waitingQris = order.paymentMethod === "qris" && order.status === "pending_payment";
+  const waitingCash = order.paymentMethod === "cash" && order.status === "pending_payment";
+  const settings = waitingQris ? await getPaymentSettings() : null;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <header>
+        <p className="text-sm text-muted">Kode pesanan</p>
+        <h1 className="text-4xl font-bold tracking-wider">{order.code}</h1>
+        <p className="mt-2 inline-block border border-foreground px-3 py-1">
+          {STATUS_LABEL[order.status] ?? order.status}
+        </p>
+      </header>
+
+      {waitingQris && settings && (
+        <section className="flex flex-col gap-3 border border-foreground p-4">
+          <h2 className="text-xl font-bold">Bayar dengan QRIS</h2>
+          <p>
+            Total yang dibayar: <strong>{rupiah(order.totalPrice)}</strong>
+          </p>
+          {settings.qrisImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={settings.qrisImageUrl} alt={`QRIS ${settings.merchantName}`} className="w-64 max-w-full self-center border border-foreground" />
+          ) : (
+            <p className="border border-dashed border-foreground p-6 text-center text-sm">
+              QRIS belum dipasang oleh penjual. Hubungi penjual untuk pembayaran.
+            </p>
+          )}
+          {settings.instructions && <p className="text-sm">{settings.instructions}</p>}
+          {order.expiresAt && <p className="text-sm">Bayar sebelum {formatDateTime(order.expiresAt)}.</p>}
+          {order.lastRejectReason && (
+            <p className="border border-foreground p-2 text-sm">
+              Bukti bayar sebelumnya ditolak: {order.lastRejectReason}
+            </p>
+          )}
+          <ProofForm code={order.code} />
+        </section>
+      )}
+
+      {waitingCash && (
+        <section className="flex flex-col gap-2 border border-foreground p-4">
+          <h2 className="text-xl font-bold">Bayar Tunai</h2>
+          <p>
+            Tunjukkan kode <strong>{order.code}</strong> ke penjual dan bayar{" "}
+            <strong>{rupiah(order.totalPrice)}</strong> langsung.
+          </p>
+          {order.expiresAt && (
+            <p className="text-sm">Pesanan dibatalkan otomatis jika belum dibayar sebelum {formatDateTime(order.expiresAt)}.</p>
+          )}
+        </section>
+      )}
+
+      {order.status === "awaiting_verification" && (
+        <p className="border border-foreground p-4">Bukti bayar sudah diterima. Penjual akan memverifikasinya.</p>
+      )}
+      {(order.status === "expired" || order.status === "cancelled") && (
+        <p className="border border-foreground p-4">
+          Pesanan ini sudah tidak berlaku. Silakan buat pesanan baru jika masih ingin memesan.
+        </p>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-xl font-bold">Rincian</h2>
+        <p>
+          {order.productName} - {order.sizeLabel} - {order.beadCount} manik
+        </p>
+        <p>Batch: {order.batchName}</p>
+        {order.estimatedReadyAt && <p>Estimasi selesai: {formatDate(order.estimatedReadyAt)}</p>}
+        <p>
+          Total: <strong>{rupiah(order.totalPrice)}</strong> ({order.paymentMethod === "qris" ? "QRIS" : "Tunai"})
+        </p>
+        <ol className="mt-2 flex flex-wrap gap-2">
+          {order.items.map((i) => (
+            <li
+              key={i.position}
+              className="flex h-10 min-w-10 items-center justify-center rounded-full border border-foreground px-2 text-sm"
+              style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
+              title={i.name ?? ""}
+            >
+              {i.labelChar ?? ""}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <Link href="/" className="underline">
+        Kembali ke beranda
+      </Link>
+    </div>
+  );
+}
+
+export default function OrderPage({ params }: { params: Promise<{ code: string }> }) {
+  return (
+    <main className="mx-auto max-w-2xl p-4 md:p-8">
+      <Suspense fallback={<p>Memuat...</p>}>
+        <OrderView params={params} />
+      </Suspense>
+    </main>
+  );
+}
