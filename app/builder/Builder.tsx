@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import type { Bead, BuilderData, SizeOption } from "@/lib/types";
 import CheckoutPanel from "./CheckoutPanel";
 
-
 const rupiah = (n: number) => "Rp " + new Intl.NumberFormat("id-ID").format(n);
 
 type AddResult = "ok" | "stock" | "capacity";
@@ -162,10 +161,13 @@ export default function Builder({ data }: { data: BuilderData }) {
       ? `${(totalWidth / 10).toFixed(1)} / ${size.lengthMm / 10} cm`
       : `${design.length} / ${size.maxBeads ?? 0} manik`;
 
-  const isLoop = product.layout === "vertical_loop";
-  const path = makePath(isLoop ? 70 : 140, isLoop ? 150 : 140, 200, isLoop ? 215 : 200);
+  // Bentuk preview: gelang = lingkaran, strap phone = oval berdiri + tali, keychain = garis lurus + cincin
+  const isOval = product.layout === "vertical_loop";
+  const path = makePath(isOval ? 70 : 140, 140, 200, isOval ? 230 : 200);
+  const MAX_PX_PER_MM = 6; // batas ukuran manik di oval (8 mm = 48 px)
   const capacityMm = size.lengthMm ?? (size.maxBeads ?? 10) * maxBeadWidth;
-  const pxPerMm = path.total / capacityMm;
+  const rawPxPerMm = path.total / capacityMm;
+  const pxPerMm = isOval ? Math.min(rawPxPerMm, MAX_PX_PER_MM) : rawPxPerMm;
   let cursor = 0;
   const placed = design.map((id) => {
     const b = beadMap.get(id);
@@ -194,18 +196,21 @@ export default function Builder({ data }: { data: BuilderData }) {
         </div>
 
         <svg viewBox="0 0 400 400" className="w-full max-w-md self-center border border-foreground/20">
-          {isLoop ? (
+                   {isOval ? (
             <>
-              <ellipse cx={200} cy={215} rx={70} ry={150} fill="none" stroke="#000" strokeOpacity={0.3} />
-              <circle cx={200} cy={40} r={10} fill="none" stroke="#000" strokeOpacity={0.5} />
+              <ellipse cx={200} cy={230} rx={70} ry={140} fill="none" stroke="#000" strokeOpacity={0.3} />
+              {/* tali: loop tertutup di atas oval */}
+              <path
+                d="M200 90 L200 75 L186 65 L186 47 L200 37 L214 47 L214 65 L200 75"
+                fill="none"
+                stroke="#000"
+                strokeWidth={3}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
             </>
           ) : (
             <circle cx={200} cy={200} r={140} fill="none" stroke="#000" strokeOpacity={0.3} />
-          )}
-          {design.length === 0 && (
-            <text x={200} y={205} textAnchor="middle" fontSize={16} fill="#6b6b6b">
-              Pilih manik di katalog
-            </text>
           )}
           {placed.map((p, i) =>
             p ? (
@@ -279,13 +284,13 @@ export default function Builder({ data }: { data: BuilderData }) {
           </p>
         )}
 
-          <CheckoutPanel
-     batch={data.batch}
-     productId={product.id}
-     sizeId={size.id}
-     beadIds={design}
-     totalPrice={totalPrice}
-   />
+        <CheckoutPanel
+          batch={data.batch}
+          productId={product.id}
+          sizeId={size.id}
+          beadIds={design}
+          totalPrice={totalPrice}
+        />
       </section>
 
       <section>
