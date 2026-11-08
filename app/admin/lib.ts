@@ -46,25 +46,22 @@ export async function requireAdmin() {
   return admin;
 }
 
-// Ubah status pesanan + pembayaran + catat log, dalam satu transaksi
+// Setujui / tolak bukti bayar lewat fungsi database (stok, log, dan paid_at diurus di sana)
 export async function setVerification(code: string, adminId: string, approve: boolean, reason?: string) {
   const c = await pool.connect();
   try {
     await c.query("BEGIN");
     const o = await c.query("SELECT id, status FROM orders WHERE order_code=$1 FOR UPDATE", [code]);
     const order = o.rows[0];
-    if (!order || order.status !== "awaiting_verification") throw new Error("Pesanan tidak dalam status menunggu verifikasi");
-    const newOrderStatus = approve ? "confirmed" : "pending_payment";
-    await c.query(
-      `UPDATE payments SET status=$1, verified_by=$2, verified_at=now(), reject_reason=$3
-       WHERE id=(SELECT id FROM payments WHERE order_id=$4 ORDER BY created_at DESC LIMIT 1)`,
-      [approve ? "verified" : "rejected", adminId, approve ? null : reason ?? null, order.id]
-    );
-    await c.query("UPDATE orders SET status=$1 WHERE id=$2", [newOrderStatus, order.id]);
-       await c.query(
-      "INSERT INTO order_status_logs (id, order_id, from_status, to_status, changed_by) VALUES (gen_random_uuid(),$1,$2,$3,$4)",
-      [order.id, order.status, newOrderStatus, adminId]
-    );
+    if (!order || order.status !== "awaiting_verification") {
+      throw new Error("Pesanan tidak dalam status menunggu verifikasi");
+    }
+    await c.query("SELECT change_order_status($1, $2, $3, $4)", [
+      order.id,
+      approve ? "confirmed" : "cancelled",
+      adminId,
+      approve ? null : reason ?? null,
+    ]);
     await c.query("COMMIT");
   } catch (e) {
     await c.query("ROLLBACK");
