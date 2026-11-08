@@ -13,6 +13,12 @@ export default function Home() {
       >
         Mulai Merangkai
       </Link>
+      <nav className="flex flex-wrap justify-center gap-4 text-sm">
+        <Link href="/masuk" className="underline">Masuk</Link>
+        <Link href="/daftar" className="underline">Daftar</Link>
+        <Link href="/akun" className="underline">Pesanan Saya</Link>
+        <Link href="/pesanan" className="underline">Cek dengan Kode</Link>
+      </nav>
     </main>
   );
 }

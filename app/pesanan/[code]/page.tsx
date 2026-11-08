@@ -4,18 +4,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getOrderByCode, getPaymentSettings } from "@/lib/queries";
 import { formatDate, formatDateTime, rupiah } from "@/lib/format";
+import { statusLabel } from "@/lib/status";
 import ProofForm from "./ProofForm";
-
-const STATUS_LABEL: Record<string, string> = {
-  pending_payment: "Menunggu Pembayaran",
-  awaiting_verification: "Menunggu Verifikasi",
-  confirmed: "Terkonfirmasi",
-  in_production: "Diproduksi",
-  ready: "Siap Diambil",
-  completed: "Selesai",
-  expired: "Kedaluwarsa",
-  cancelled: "Dibatalkan",
-};
 
 async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   const { code: rawCode } = await params;
@@ -36,7 +26,7 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
         <p className="text-sm text-muted">Kode pesanan</p>
         <h1 className="text-4xl font-bold tracking-wider">{order.code}</h1>
         <p className="mt-2 inline-block border border-foreground px-3 py-1">
-          {STATUS_LABEL[order.status] ?? order.status}
+          {statusLabel(order.status, order.proofRejected)}
         </p>
       </header>
 
@@ -83,7 +73,10 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
       )}
       {(order.status === "expired" || order.status === "cancelled") && (
         <p className="border border-foreground p-4">
-          Pesanan ini sudah tidak berlaku. Silakan buat pesanan baru jika masih ingin memesan.
+          {order.status === "cancelled" && order.proofRejected
+            ? "Bukti bayar ditolak penjual, jadi pesanan dibatalkan."
+            : "Pesanan ini sudah tidak berlaku."}
+          {order.lastRejectReason && <> Alasan: {order.lastRejectReason}.</>} Silakan buat pesanan baru jika masih ingin memesan.
         </p>
       )}
 

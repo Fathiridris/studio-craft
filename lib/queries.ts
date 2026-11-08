@@ -1,5 +1,11 @@
 import { pool } from "@/lib/db";
-import type { Batch, BuilderData, OrderDetail, PaymentSettings } from "@/lib/types";
+import type {
+  Batch,
+  BuilderData,
+  OrderDetail,
+  OrderSummary,
+  PaymentSettings,
+} from "@/lib/types";
 
 export async function getOpenBatch(): Promise<Batch | null> {
   const { rows } = await pool.query(
@@ -99,9 +105,9 @@ export async function getOrderByCode(code: string): Promise<OrderDetail | null> 
       [r.id]
     ),
     pool.query(
-      `SELECT reject_reason FROM payments
-        WHERE order_id = $1 AND status = 'rejected' AND reject_reason IS NOT NULL
-        ORDER BY created_at DESC LIMIT 1`,
+      `SELECT reject_reason, proof_url FROM payments
+        WHERE order_id = $1 AND status = 'rejected'
+        ORDER BY created_at DESC`,
       [r.id]
     ),
   ]);
@@ -125,8 +131,41 @@ export async function getOrderByCode(code: string): Promise<OrderDetail | null> 
       colorHex: i.color_hex,
       unitPrice: i.unit_price,
     })),
-    lastRejectReason: rejected.rows[0]?.reject_reason ?? null,
+    proofRejected: rejected.rows.some((x) => x.proof_url),
+    lastRejectReason: rejected.rows.find((x) => x.reject_reason)?.reject_reason ?? null,
   };
+}
+
+export async function getOrdersForCustomer(customerId: string): Promise<OrderSummary[]> {
+  const { rows } = await pool.query(
+    `SELECT o.order_code, o.status, o.payment_method, o.total_price, o.bead_count, o.created_at,
+            pt.name AS product_name, so.label AS size_label, pb.name AS batch_name,
+            EXISTS (SELECT 1 FROM payments p
+                     WHERE p.order_id = o.id AND p.status = 'rejected' AND p.proof_url IS NOT NULL) AS proof_rejected,
+            (SELECT p.reject_reason FROM payments p
+              WHERE p.order_id = o.id AND p.status = 'rejected' AND p.reject_reason IS NOT NULL
+              ORDER BY p.created_at DESC LIMIT 1) AS reject_reason
+       FROM orders o
+       JOIN preorder_batches pb ON pb.id = o.batch_id
+       JOIN product_types pt ON pt.id = o.product_type_id
+       JOIN size_options so ON so.id = o.size_option_id
+      WHERE o.customer_id = $1
+      ORDER BY o.created_at DESC`,
+    [customerId]
+  );
+  return rows.map((r) => ({
+    code: r.order_code,
+    status: r.status,
+    paymentMethod: r.payment_method,
+    totalPrice: r.total_price,
+    beadCount: r.bead_count,
+    createdAt: new Date(r.created_at).toISOString(),
+    productName: r.product_name,
+    sizeLabel: r.size_label,
+    batchName: r.batch_name,
+    proofRejected: r.proof_rejected,
+    rejectReason: r.reject_reason,
+  }));
 }
 
 export async function getPaymentSettings(): Promise<PaymentSettings> {

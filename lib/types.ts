@@ -62,6 +62,7 @@ export type OrderDetail = {
     colorHex: string | null;
     unitPrice: number;
   }[];
+  proofRejected: boolean;
   lastRejectReason: string | null;
 };
 
@@ -70,3 +71,19 @@ export type PaymentSettings = {
   qrisImageUrl: string;
   instructions: string | null;
 };
+
+export type OrderSummary = {
+  code: string;
+  status: string;
+  paymentMethod: "cash" | "qris";
+  totalPrice: number;
+  beadCount: number;
+  createdAt: string;
+  productName: string;
+  sizeLabel: string;
+  batchName: string;
+  proofRejected: boolean;
+  rejectReason: string | null;
+};
+
+export type FormState = { error: string } | null;

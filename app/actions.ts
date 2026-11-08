@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { pool } from "@/lib/db";
 import { getOpenBatch } from "@/lib/queries";
+import { getCustomer } from "@/lib/customer-auth";
 
 type OrderInput = {
   productId: string;
@@ -61,6 +62,8 @@ export async function createOrderAction(input: OrderInput) {
   const batch = await getOpenBatch();
   if (!batch) return fail("Pre-order belum dibuka atau sudah ditutup.");
 
+  const customer = await getCustomer();
+
   let code: string;
   try {
     const { rows } = await pool.query(
@@ -68,6 +71,9 @@ export async function createOrderAction(input: OrderInput) {
       [batch.id, input.productId, input.sizeId, name, phone, note || null, input.paymentMethod, beadIds]
     );
     code = rows[0].out_order_code;
+    if (customer) {
+      await pool.query("UPDATE orders SET customer_id = $1 WHERE order_code = $2", [customer.id, code]);
+    }
   } catch (e) {
     return fail(await explainError(e));
   }
