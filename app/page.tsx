@@ -12,7 +12,7 @@ export default function Home() {
         className="border border-foreground bg-foreground px-8 py-3 text-background transition hover:bg-background hover:text-foreground"
       >
         Mulai Merangkai
-      </Link>
+      </Link> 
       <nav className="flex flex-wrap justify-center gap-4 text-sm">
         <Link href="/masuk" className="underline">Masuk</Link>
         <Link href="/daftar" className="underline">Daftar</Link>

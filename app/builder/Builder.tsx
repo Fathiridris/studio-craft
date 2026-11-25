@@ -126,30 +126,44 @@ export default function Builder({ data }: { data: BuilderData }) {
     setDesign(kept);
   }
 
-  function buildName() {
-    const letters = nameInput.toUpperCase().replace(/[^A-Z]/g, "");
-    if (!letters) {
-      setNotice("Ketik nama dengan huruf A-Z.");
-      return;
-    }
-    const letterBeads = new Map(
-      beads.filter((b) => b.labelChar).map((b) => [b.labelChar as string, b])
-    );
-    let built: string[] = [];
-    let skipped = 0;
-    for (const ch of letters) {
-      const b = letterBeads.get(ch);
-      if (!b || canAdd(built, b, size, beadMap) !== "ok") {
-        skipped++;
-        continue;
-      }
-      built = [...built, b.id];
-    }
-    setDesign(built);
-    setNotice(
-      skipped ? `${skipped} huruf tidak bisa dipasang (habis atau melebihi kapasitas).` : ""
-    );
+  
+function buildName() {
+  const letters = nameInput.toUpperCase().replace(/[^A-Z]/g, "");
+
+  if (!letters) {
+    setNotice("Ketik nama dengan huruf A-Z.");
+    return;
   }
+
+  const letterBeads = new Map(
+    beads
+      .filter((b) => b.labelChar)
+      .map((b) => [b.labelChar as string, b])
+  );
+
+  // Pertahankan rangkaian yang sudah ada
+  let built: string[] = [...design];
+  let skipped = 0;
+
+  for (const ch of letters) {
+    const b = letterBeads.get(ch);
+
+    if (!b || canAdd(built, b, size, beadMap) !== "ok") {
+      skipped++;
+      continue;
+    }
+
+    built = [...built, b.id];
+  }
+
+  setDesign(built);
+
+  setNotice(
+    skipped
+      ? `${skipped} huruf tidak bisa dipasang (habis atau melebihi kapasitas).`
+      : "Huruf berhasil ditambahkan ke rangkaian!"
+  );
+}
 
   const usedCount = new Map<string, number>();
   design.forEach((id) => usedCount.set(id, (usedCount.get(id) ?? 0) + 1));
@@ -275,7 +289,7 @@ export default function Builder({ data }: { data: BuilderData }) {
               Susun
             </button>
           </div>
-          <p className="mt-1 text-sm text-muted">Menggantikan rangkaian yang sekarang.</p>
+          <p className="mt-1 text-sm text-muted">Huruf nama akan ditambahkan setelah manik yang sudah dipilih</p>
         </div>
 
         {notice && (
@@ -325,8 +339,22 @@ export default function Builder({ data }: { data: BuilderData }) {
                 </span>
                 <span>{b.name}</span>
                 <span className="text-muted">{rupiah(b.price)}</span>
-                {remaining <= 0 ? <span>Habis</span> : remaining <= 5 ? <span>Sisa {remaining}</span> : null}
-              </button>
+                <span
+  className={`mt-1 rounded-full px-2 py-1 text-xs font-medium ${
+    remaining <= 0
+      ? "bg-red-100 text-red-700"
+      : remaining <= 5
+      ? "bg-amber-100 text-amber-700"
+      : "bg-green-100 text-green-700"
+  }`}
+>
+      {remaining <= 0
+      ? "Habis"
+      : remaining <= 5
+      ? `Sisa ${remaining} pcs`
+      : "Tersedia"}
+      </span>
+  </button>
             );
           })}
         </div>

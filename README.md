@@ -25,3 +25,6 @@ Kamu bisa mulai mengedit halaman dengan memodifikasi file di folder `app/`. Peru
 
 - [Next.js Documentation](https://nextjs.org/docs)
 - [Learn Next.js](https://nextjs.org/learn)
+
+## LISENSI
+ITB

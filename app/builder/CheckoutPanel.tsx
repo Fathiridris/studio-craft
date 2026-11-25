@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { createOrderAction } from "@/app/actions";
-import { formatDate, formatDateTime, rupiah } from "@/lib/format";
+import { rupiah } from "@/lib/format";
 import type { Batch } from "@/lib/types";
 
 type Props = {
@@ -34,7 +34,7 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
         customerPhone: phone,
         customerNote: note,
         paymentMethod: method,
-      });
+      }); 
       if (res) setError(res.message);
     });
   }
@@ -43,17 +43,6 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="border border-foreground/40 p-3 text-sm">
-        {batch ? (
-          <>
-            Batch pre-order: <strong>{batch.name}</strong>. Ditutup {formatDateTime(batch.closeAt)}.
-            {batch.estimatedReadyAt && <> Estimasi selesai {formatDate(batch.estimatedReadyAt)}.</>}
-          </>
-        ) : (
-          "Pre-order belum dibuka. Kamu tetap bisa mencoba merangkai."
-        )}
-      </p>
-
       {!open ? (
         <button
           type="button"

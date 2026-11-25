@@ -16,6 +16,53 @@ export default async function AdminDashboard() {
     )
   ).rows;
 
+  const cashOrders = (
+  await pool.query(
+    `SELECT
+       o.order_code,
+       o.customer_name,
+       o.customer_phone,
+       o.total_price,
+       o.status,
+       p.status AS pay_status
+     FROM orders o
+     LEFT JOIN LATERAL (
+       SELECT status
+       FROM payments
+       WHERE order_id = o.id
+       ORDER BY created_at DESC
+       LIMIT 1
+     ) p ON true
+     WHERE o.payment_method = 'cash'
+       AND p.status = 'pending'
+       AND o.status NOT IN ('cancelled', 'expired')
+     ORDER BY o.created_at DESC`
+  )
+).rows;
+
+const paidOrders = (
+  await pool.query(
+    `SELECT
+       o.order_code,
+       o.customer_name,
+       o.customer_phone,
+       p.method,
+       p.amount,
+       p.verified_at
+     FROM orders o
+     JOIN LATERAL (
+       SELECT method, amount, verified_at
+       FROM payments
+       WHERE order_id = o.id
+         AND status = 'verified'
+       ORDER BY verified_at DESC NULLS LAST, created_at DESC
+       LIMIT 1
+     ) p ON true
+     ORDER BY p.verified_at DESC NULLS LAST
+     LIMIT 20`
+  )
+).rows;
+
   async function logout() {
     "use server";
     await destroySession();
@@ -32,6 +79,21 @@ export default async function AdminDashboard() {
         <form action={logout}><button className="rounded border px-3 py-1 text-sm">Keluar</button></form>
       </header>
 
+      <div className="flex flex-wrap gap-3">
+  <Link
+    href="/admin/stok"
+    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50">
+    Kelola Stok
+  </Link>
+
+  <Link
+    href="/admin/katalog"
+    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
+  >
+    Kelola Katalog
+  </Link>
+</div>
+
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {counts.map((c) => (
           <div key={c.status} className="rounded-xl border p-4">
@@ -40,6 +102,93 @@ export default async function AdminDashboard() {
           </div>
         ))}
       </section>
+      
+      <section>
+  <h2 className="mb-3 text-lg font-semibold">
+    Pesanan COD — Menunggu Pembayaran ({cashOrders.length})
+  </h2>
+
+  {cashOrders.length === 0 ? (
+    <p className="text-gray-500">
+      Tidak ada pembayaran COD yang menunggu konfirmasi.
+    </p>
+  ) : (
+    <ul className="divide-y rounded-xl border">
+      {cashOrders.map((w) => (
+        <li key={w.order_code}>
+          <Link
+            href={`/admin/pesanan/${w.order_code}`}
+            className="flex items-center justify-between gap-4 p-4 hover:bg-gray-50"
+          >
+            <div>
+              <div className="font-medium">{w.order_code}</div>
+              <div className="text-sm text-gray-500">
+                {w.customer_name} · {w.customer_phone}
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                Status pesanan: {w.status}
+              </div>
+            </div>
+
+            <div className="text-right">
+              <div className="font-medium">
+                Rp {Number(w.total_price).toLocaleString("id-ID")}
+              </div>
+              <div className="text-xs text-green-600">
+                COD · Belum dibayar
+              </div>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )}
+</section>
+
+
+<section>
+  <h2 className="mb-3 text-lg font-semibold">
+    Riwayat Pembayaran ({paidOrders.length})
+  </h2>
+
+  {paidOrders.length === 0 ? (
+    <p className="text-gray-500">
+      Belum ada pembayaran yang dikonfirmasi.
+    </p>
+  ) : (
+    <ul className="divide-y rounded-xl border">
+      {paidOrders.map((p) => (
+        <li key={p.order_code} className="p-4">
+          <Link
+            href={`/admin/pesanan/${p.order_code}`}
+            className="flex flex-wrap items-center justify-between gap-3 hover:opacity-70"
+          >
+            <div>
+              <div className="font-medium">{p.order_code}</div>
+              <div className="text-sm text-gray-500">
+                {p.customer_name} · {p.customer_phone}
+              </div>
+              <div className="mt-1 text-xs text-gray-500">
+                {p.method === "qris" ? "QRIS" : "Tunai / COD"}
+                {p.verified_at &&
+                  ` · ${new Date(p.verified_at).toLocaleString("id-ID")}`}
+              </div>
+            </div>
+
+            <div className="text-right">
+              <div className="font-medium">
+                Rp {Number(p.amount).toLocaleString("id-ID")}
+              </div>
+              <div className="text-xs text-green-600">
+                Lunas / Terverifikasi
+              </div>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )}
+</section>
 
       <section>
         <h2 className="mb-3 text-lg font-semibold">Menunggu verifikasi ({waiting.length})</h2>

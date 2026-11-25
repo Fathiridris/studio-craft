@@ -7,6 +7,71 @@ import { pool, requireAdmin } from "./lib";
 // (Setujui / tolak bukti bayar tetap lewat setVerification di lib.ts.)
 const ALLOWED = new Set(["confirmed", "in_production", "ready", "completed", "cancelled"]);
 
+export async function confirmCashPayment(formData: FormData) {
+  const admin = await requireAdmin();
+  const code = String(formData.get("code") ?? "");
+
+  if (!/^SC-[A-Z2-9]{6}$/.test(code)) {
+    throw new Error("Permintaan tidak valid");
+  }
+
+  let errMsg = "";
+
+  try {
+    const { rows } = await pool.query(
+      `WITH target_order AS (
+        SELECT id
+        FROM orders
+        WHERE order_code = $1
+          AND payment_method = 'cash'
+          AND status NOT IN ('cancelled', 'expired')
+        FOR UPDATE
+      ),
+      updated_payment AS (
+        UPDATE payments p
+        SET status = 'verified',
+            verified_by = $2,
+            verified_at = now()
+        FROM target_order t
+        WHERE p.order_id = t.id
+          AND p.method = 'cash'
+          AND p.status = 'pending'
+        RETURNING p.order_id
+      ),
+      updated_order AS (
+        UPDATE orders o
+        SET paid_at = COALESCE(o.paid_at, now()),
+            updated_at = now()
+        FROM updated_payment p
+        WHERE o.id = p.order_id
+        RETURNING o.id
+      )
+      SELECT id FROM updated_order`,
+      [code, admin.id]
+    );
+
+    if (!rows[0]) {
+      throw new Error("PAYMENT_NOT_PENDING");
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+
+    errMsg = msg.includes("PAYMENT_NOT_PENDING")
+      ? "Pembayaran tidak ditemukan atau sudah dikonfirmasi."
+      : "Gagal mengonfirmasi pembayaran COD.";
+
+    if (!msg.includes("PAYMENT_NOT_PENDING")) {
+      console.error(e);
+    }
+  }
+
+  redirect(
+    errMsg
+      ? `/admin/pesanan/${code}?err=${encodeURIComponent(errMsg)}`
+      : `/admin/pesanan/${code}`
+  );
+}
+
 export async function changeOrderStatus(formData: FormData) {
   const admin = await requireAdmin();
   const code = String(formData.get("code") ?? "");

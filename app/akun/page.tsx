@@ -14,17 +14,30 @@ async function AccountView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold">Studio Craft</h1>
-          <p className="text-muted">Halo, {customer.fullName}</p>
-        </div>
-        <form action={logoutAction}>
-          <button type="submit" className="border border-foreground px-4 py-2">
-            Keluar
-          </button>
-        </form>
-      </header>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1 className="text-3xl font-bold">Studio Craft</h1>
+    <p className="text-muted">Halo, {customer.fullName}</p>
+  </div>
+
+  <div className="flex flex-wrap gap-2">
+    <Link
+      href="/"
+      className="border border-foreground px-4 py-2 hover:bg-foreground hover:text-background"
+    >
+      ← Dashboard Utama
+    </Link>
+
+    <form action={logoutAction}>
+      <button
+        type="submit"
+        className="border border-foreground px-4 py-2"
+      >
+        Keluar
+      </button>
+    </form>
+  </div>
+</header>
 
       <section className="flex flex-col gap-3">
         <h2 className="text-xl font-bold">Pesanan Saya ({orders.length})</h2>

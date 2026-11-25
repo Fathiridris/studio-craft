@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { pool, requireAdmin, setVerification } from "../../lib";
-import { changeOrderStatus } from "../../order-actions";
+import {
+  changeOrderStatus,
+  confirmCashPayment,} from "../../order-actions";
 import { statusLabel } from "@/lib/status";
 import { formatDateTime, rupiah } from "@/lib/format";
 
@@ -158,12 +160,30 @@ async function OrderDetailView({
         </p>
       </div>
 
-      {o.proof_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/admin/bukti/${code}`} alt="Bukti bayar" className="max-h-[70vh] rounded-xl border" />
-      ) : o.payment_method === "qris" ? (
-        <p className="text-gray-500">Belum ada bukti bayar.</p>
-      ) : null}
+      {o.payment_method === "cash" &&
+  o.pay_status === "pending" &&
+  !["cancelled", "expired"].includes(s) && (
+    <div className="space-y-3 rounded-xl border border-green-200 p-4">
+      <div>
+        <h2 className="font-semibold">Pembayaran COD</h2>
+        <p className="mt-1 text-sm text-gray-600">
+          Konfirmasi setelah pembeli memberikan uang tunai
+          dan admin memastikan pembayaran sudah diterima.
+        </p>
+      </div>
+
+      <form action={confirmCashPayment}>
+        <input
+          type="hidden"
+          name="code"
+          value={o.order_code}
+        />
+        <button className="w-full rounded-lg bg-green-600 p-3 font-medium text-white hover:bg-green-700">
+          Konfirmasi pembayaran diterima
+        </button>
+      </form>
+    </div>
+  )}
 
       {s === "awaiting_verification" && (
         <div className="space-y-4">
@@ -180,34 +200,82 @@ async function OrderDetailView({
       )}
 
       {s === "pending_payment" && (
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            {o.payment_method === "cash"
-              ? "Tandai lunas setelah uang tunai diterima dari pembeli."
-              : "Kalau dana QRIS sudah masuk tapi pembeli belum upload bukti, kamu bisa menandai lunas manual."}
-          </p>
-          <StatusButton code={o.order_code} to="confirmed" label="Tandai lunas" className="bg-green-600" />
-          <CancelForm code={o.order_code} />
+  <div className="space-y-4">
+    {o.payment_method === "cash" ? (
+      <>
+        <p className="text-sm text-gray-600">
+          Pesanan menggunakan COD. Pembayaran dilakukan ketika barang diterima pembeli.
+        </p>
+        <StatusButton
+          code={o.order_code}
+          to="confirmed"
+          label="Konfirmasi pesanan COD"
+          className="bg-green-600"
+        />
+      </>
+    ) : (
+      <>
+        <p className="text-sm text-gray-600">
+          Kalau dana QRIS sudah masuk tapi pembeli belum upload bukti,
+          kamu bisa menandai lunas manual.
+        </p>
+        <StatusButton
+          code={o.order_code}
+          to="confirmed"
+          label="Tandai lunas"
+          className="bg-green-600"
+                />
+              </>
+        )}
+
+        <CancelForm code={o.order_code} />
         </div>
       )}
 
       {s === "confirmed" && (
-        <div className="space-y-4">
-          <StatusButton code={o.order_code} to="in_production" label="Mulai produksi" className="bg-black" />
-          <CancelForm
-            code={o.order_code}
-            warning="Pesanan ini sudah dibayar. Pastikan uangnya dikembalikan ke pembeli jika dibatalkan."
-          />
-        </div>
-      )}
+  <div className="space-y-4">
+    <StatusButton
+      code={o.order_code}
+      to="in_production"
+      label="Mulai produksi"
+      className="bg-black"
+    />
+
+    <CancelForm
+      code={o.order_code}
+      warning={
+        o.payment_method === "cash"
+          ? "Pesanan COD ini belum dibayar. Pastikan pembatalan sudah dikonfirmasi kepada pembeli."
+          : "Pesanan ini sudah dibayar. Pastikan uangnya dikembalikan ke pembeli jika dibatalkan."
+      }
+    />
+  </div>
+)}
 
       {s === "in_production" && (
         <StatusButton code={o.order_code} to="ready" label="Tandai siap diambil" className="bg-black" />
       )}
 
       {s === "ready" && (
-        <StatusButton code={o.order_code} to="completed" label="Tandai selesai" className="bg-green-600" />
-      )}
+  <div className="space-y-3">
+    {o.payment_method === "cash" && (
+      <p className="text-sm text-gray-600">
+        Pastikan uang tunai sudah diterima dari pembeli sebelum menyelesaikan pesanan.
+      </p>
+    )}
+
+    <StatusButton
+      code={o.order_code}
+      to="completed"
+      label={
+        o.payment_method === "cash"
+          ? "Konfirmasi pembayaran COD & selesaikan pesanan"
+          : "Tandai selesai"
+      }
+      className="bg-green-600"
+    />
+  </div>
+)}
 
       <div className="space-y-1 rounded-xl border p-4 text-sm">
         <h2 className="font-semibold">Riwayat status</h2>
