@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { pool, requireAdmin, setVerification } from "../../lib";
+import { pool, requireAdmin, setVerification } from "../../lib"; 
 import {
   changeOrderStatus,
   confirmCashPayment,} from "../../order-actions";
@@ -265,14 +265,10 @@ async function OrderDetailView({
     )}
 
     <StatusButton
-      code={o.order_code}
-      to="completed"
-      label={
-        o.payment_method === "cash"
-          ? "Konfirmasi pembayaran COD & selesaikan pesanan"
-          : "Tandai selesai"
-      }
-      className="bg-green-600"
+        code={o.order_code}
+        to="completed"
+        label="Tandai selesai"
+        className="bg-green-600"
     />
   </div>
 )}

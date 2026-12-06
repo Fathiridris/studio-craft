@@ -1,9 +1,16 @@
 import pg from "pg";
 import crypto from "crypto";
+import { readHiddenPassword } from "./prompt-password.mjs";
 
-const [email, password, name] = process.argv.slice(2);
-if (!email || !password) {
-  console.log('Pakai: node --env-file=.env.local scripts/set-admin-password.mjs fathiridriskasyafani2gmail.com studiocrafthebat "Nizar"');
+const [email, name] = process.argv.slice(2);
+if (!email) {
+  console.log("Pakai: node --env-file=.env.local scripts/set-admin-password.mjs email \"Nama\"");
+  console.log("Password akan diminta tersembunyi setelah perintah dijalankan (tidak lewat argumen).");
+  process.exit(1);
+}
+const password = await readHiddenPassword("Password baru (tidak terlihat saat diketik): ");
+if (password.length < 8) {
+  console.error("Password minimal 8 karakter.");
   process.exit(1);
 }
 const salt = crypto.randomBytes(16).toString("hex");

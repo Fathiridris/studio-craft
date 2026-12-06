@@ -92,6 +92,13 @@ const paidOrders = (
   >
     Kelola Katalog
   </Link>
+
+  <Link
+    href="/admin/password"
+    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
+  >
+    Ganti Password
+  </Link>
 </div>
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">

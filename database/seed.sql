@@ -27,9 +27,9 @@ SELECT pt.id, v.label, v.length_mm, v.max_beads, v.ord
     ('phone_strap', 'Pendek (15 cm)', 150,  NULL, 1),
     ('phone_strap', 'Sedang (20 cm)', 200,  NULL, 2),
     ('phone_strap', 'Panjang (25 cm)',250,  NULL, 3),
-    ('keychain',    'Mini (3 manik)',    NULL, 3, 1),
-    ('keychain',    'Standar (5 manik)', NULL, 5, 2),
-    ('keychain',    'Panjang (8 manik)', NULL, 8, 3)
+    ('keychain',    'Mini (5 manik)',     NULL, 5, 1),
+    ('keychain',    'Standar (10 manik)', NULL, 10, 2),
+    ('keychain',    'Panjang (15 manik)', NULL, 15, 3)
   ) AS v(code, label, length_mm, max_beads, ord)
   JOIN product_types pt ON pt.code = v.code;
 

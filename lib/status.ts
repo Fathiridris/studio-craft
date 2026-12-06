@@ -7,7 +7,7 @@ const LABEL: Record<string, string> = {
   completed: "Selesai",
   expired: "Kedaluwarsa",
   cancelled: "Dibatalkan",
-};
+}; 
 
 // Pesanan yang dibatalkan karena bukti bayarnya ditolak tampil sebagai "Ditolak"
 export function statusLabel(status: string, proofRejected = false) {

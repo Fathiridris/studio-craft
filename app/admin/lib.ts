@@ -1,4 +1,3 @@
-
 import { Pool } from "pg";
 import crypto from "crypto";
 import { cookies } from "next/headers";
@@ -22,11 +21,80 @@ export async function createSession(adminId: string) {
   const value = `${adminId}.${exp}`;
   (await cookies()).set("admin_session", `${value}.${sign(value)}`, {
     httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 12,
+    secure: process.env.NODE_ENV === "production",
   });
 }
 
 export async function destroySession() {
   (await cookies()).delete("admin_session");
+}
+
+// Hash password admin. Format sama dengan scripts/create-admin.mjs:
+// "scrypt$<salt hex>$<hash hex>"; verifyPassword memakai salt sebagai
+// string hex secara langsung (bukan di-decode), jadi jangan ubah format.
+export function hashPassword(password: string) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${hash}`;
+}
+
+// ---------------------------------------------------------------------
+// Rate limiting login admin.
+// State disimpan di database (tabel admin_login_throttle, lihat
+// database/migrations/001_admin_login_throttle.sql) supaya tetap berlaku
+// di deployment serverless yang punya banyak instance tanpa memori bersama.
+// Jika tabel belum dimigrasikan (error 42P01), pembatasan dilewati agar
+// login tidak rusak — jalankan migrasi untuk mengaktifkannya.
+// ---------------------------------------------------------------------
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_WINDOW_MINUTES = 15;
+
+function isMissingTable(e: unknown) {
+  return typeof e === "object" && e !== null && "code" in e &&
+    (e as { code?: string }).code === "42P01";
+}
+
+export async function loginAllowed(email: string) {
+  try {
+    const { rows } = await pool.query(
+      "SELECT failed_count, window_start FROM admin_login_throttle WHERE email = $1",
+      [email]
+    );
+    const r = rows[0];
+    if (!r) return true;
+    if (Date.now() - new Date(r.window_start).getTime() > LOGIN_WINDOW_MINUTES * 60_000) return true;
+    return r.failed_count < LOGIN_MAX_FAILURES;
+  } catch (e) {
+    if (isMissingTable(e)) return true;
+    throw e;
+  }
+}
+
+export async function recordLoginFailure(email: string) {
+  try {
+    await pool.query(
+      `INSERT INTO admin_login_throttle (email, failed_count, window_start)
+       VALUES ($1, 1, now())
+       ON CONFLICT (email) DO UPDATE SET
+         failed_count = CASE
+           WHEN admin_login_throttle.window_start < now() - make_interval(mins => $2)
+           THEN 1 ELSE admin_login_throttle.failed_count + 1 END,
+         window_start = CASE
+           WHEN admin_login_throttle.window_start < now() - make_interval(mins => $2)
+           THEN now() ELSE admin_login_throttle.window_start END`,
+      [email, LOGIN_WINDOW_MINUTES]
+    );
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+  }
+}
+
+export async function clearLoginFailures(email: string) {
+  try {
+    await pool.query("DELETE FROM admin_login_throttle WHERE email = $1", [email]);
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+  }
 }
 
 export async function getAdmin() {

@@ -6,7 +6,7 @@ import { rupiah } from "@/lib/format";
 import type { Batch } from "@/lib/types";
 
 type Props = {
-  batch: Batch | null;
+  batch: Batch | null; 
   productId: string;
   sizeId: string;
   beadIds: string[];

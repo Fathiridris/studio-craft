@@ -59,7 +59,7 @@ CREATE TABLE product_types (
 );
 
 -- Kapasitas ukuran bisa berbasis panjang (length_mm, mis. gelang 16 cm)
--- dan/atau jumlah maksimal manik (max_beads, mis. keychain "Standar (5 manik)").
+-- dan/atau jumlah maksimal manik (max_beads, mis. keychain "Standar (10 manik)").
 -- Minimal salah satu harus diisi.
 CREATE TABLE size_options (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
