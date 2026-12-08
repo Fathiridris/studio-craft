@@ -46,6 +46,28 @@ CREATE TABLE admins (
 CREATE UNIQUE INDEX admins_email_lower_idx ON admins (lower(email));
 
 -- ---------------------------------------------------------------------
+-- Pelanggan (akun login pelanggan; hash password format aplikasi)
+-- ---------------------------------------------------------------------
+CREATE TABLE customers (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         text NOT NULL,
+  full_name     text NOT NULL,
+  phone         text,
+  password_hash text NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX customers_email_lower_idx ON customers (lower(email));
+
+-- Sesi login pelanggan: aplikasi menyimpan hash token, bukan token mentah.
+CREATE TABLE customer_sessions (
+  token_hash  text PRIMARY KEY,
+  customer_id uuid NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+  expires_at  timestamptz NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX customer_sessions_customer_idx ON customer_sessions (customer_id);
+
+-- ---------------------------------------------------------------------
 -- Produk dan ukuran
 -- ---------------------------------------------------------------------
 CREATE TABLE product_types (
@@ -129,6 +151,7 @@ CREATE TABLE payment_settings (
   qris_image_url    text NOT NULL DEFAULT '',
   instructions      text,
   qris_expiry_hours integer NOT NULL DEFAULT 24 CHECK (qris_expiry_hours > 0),
+  cash_expiry_hours integer NOT NULL DEFAULT 336,     -- batas jam bayar tunai (tercatat; belum dipakai create_order)
   updated_at        timestamptz NOT NULL DEFAULT now()
 );
 CREATE TRIGGER payment_settings_set_updated_at BEFORE UPDATE ON payment_settings
@@ -143,6 +166,7 @@ CREATE TABLE orders (
   batch_id        uuid NOT NULL REFERENCES preorder_batches (id),
   product_type_id uuid NOT NULL REFERENCES product_types (id),
   size_option_id  uuid NOT NULL,
+  customer_id     uuid REFERENCES customers (id) ON DELETE SET NULL,
   customer_name   text NOT NULL,
   customer_phone  text NOT NULL,
   customer_note   text,
@@ -164,6 +188,7 @@ CREATE TABLE orders (
 CREATE INDEX orders_batch_idx   ON orders (batch_id);
 CREATE INDEX orders_status_idx  ON orders (status);
 CREATE INDEX orders_phone_idx   ON orders (customer_phone);
+CREATE INDEX orders_customer_idx ON orders (customer_id, created_at DESC);
 CREATE INDEX orders_expiry_idx  ON orders (expires_at) WHERE status = 'pending_payment';
 CREATE TRIGGER orders_set_updated_at BEFORE UPDATE ON orders
   FOR EACH ROW EXECUTE FUNCTION set_updated_at();
@@ -475,30 +500,45 @@ $$;
 -- Mengubah status pesanan sesuai alur di PRD bagian 8.
 -- Menangani efek sampingnya: stok kembali (expired/cancelled), pembayaran
 -- terverifikasi/ditolak, paid_at, dan log status.
+-- p_reason = alasan penolakan dari admin; dipakai sebagai reject_reason
+-- (fallback ke alasan bawaan jika NULL).
+-- Pesanan tunai (cash) tidak otomatis dianggap lunas saat confirmed;
+-- paid_at hanya diisi untuk QRIS.
 -- Saat bukti bayar QRIS ditolak (awaiting_verification -> pending_payment),
--- dibuat baris payments baru agar pelanggan bisa upload ulang; isi
--- reject_reason pada baris yang ditolak lewat aplikasi.
+-- dibuat baris payments baru agar pelanggan bisa upload ulang.
 CREATE FUNCTION change_order_status(
   p_order_id  uuid,
   p_to_status text,
-  p_admin_id  uuid DEFAULT NULL
+  p_admin_id  uuid DEFAULT NULL,
+  p_reason    text DEFAULT NULL
 ) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE
-  v_from text;
-  v_ok   boolean;
+  v_from           text;
+  v_payment_method text;
+  v_ok             boolean;
 BEGIN
-  SELECT status INTO v_from FROM orders WHERE id = p_order_id FOR UPDATE;
+  SELECT status, payment_method
+    INTO v_from, v_payment_method
+    FROM orders
+   WHERE id = p_order_id
+   FOR UPDATE;
+
   IF NOT FOUND THEN
     RAISE EXCEPTION 'ORDER_NOT_FOUND: %', p_order_id;
   END IF;
 
   v_ok := CASE v_from
-    WHEN 'pending_payment'       THEN p_to_status IN ('awaiting_verification', 'confirmed', 'expired', 'cancelled')
-    WHEN 'awaiting_verification' THEN p_to_status IN ('confirmed', 'pending_payment')
-    WHEN 'confirmed'             THEN p_to_status IN ('in_production', 'cancelled')
-    WHEN 'in_production'         THEN p_to_status = 'ready'
-    WHEN 'ready'                 THEN p_to_status = 'completed'
+    WHEN 'pending_payment' THEN
+      p_to_status IN ('awaiting_verification', 'confirmed', 'expired', 'cancelled')
+    WHEN 'awaiting_verification' THEN
+      p_to_status IN ('confirmed', 'pending_payment', 'cancelled')
+    WHEN 'confirmed' THEN
+      p_to_status IN ('in_production', 'cancelled')
+    WHEN 'in_production' THEN
+      p_to_status = 'ready'
+    WHEN 'ready' THEN
+      p_to_status = 'completed'
     ELSE false
   END;
   IF NOT v_ok THEN
@@ -507,30 +547,49 @@ BEGIN
 
   IF p_to_status IN ('expired', 'cancelled') THEN
     PERFORM release_order_stock(p_order_id);
+
     UPDATE payments
        SET status = 'rejected',
-           reject_reason = CASE p_to_status
-                             WHEN 'expired' THEN 'Pesanan kedaluwarsa'
-                             ELSE 'Pesanan dibatalkan' END,
+           reject_reason = COALESCE(
+             p_reason,
+             reject_reason,
+             CASE p_to_status
+               WHEN 'expired' THEN 'Pesanan kedaluwarsa'
+               ELSE 'Pesanan dibatalkan' END
+           ),
            verified_by = p_admin_id,
            verified_at = now()
      WHERE order_id = p_order_id AND status = 'pending';
   END IF;
 
-  UPDATE orders
-     SET status  = p_to_status,
-         paid_at = CASE WHEN p_to_status = 'confirmed' THEN now() ELSE paid_at END
-   WHERE id = p_order_id;
+  -- QRIS tetap diverifikasi saat pesanan dikonfirmasi.
+  IF p_to_status = 'confirmed'
+     AND v_payment_method = 'qris' THEN
 
-  IF p_to_status = 'confirmed' THEN
     UPDATE payments
        SET status = 'verified', verified_by = p_admin_id, verified_at = now()
      WHERE order_id = p_order_id AND status = 'pending';
   END IF;
 
-  IF v_from = 'awaiting_verification' AND p_to_status = 'pending_payment' THEN
+  UPDATE orders
+     SET status  = p_to_status,
+         paid_at = CASE
+           WHEN p_to_status = 'confirmed'
+                AND v_payment_method = 'qris'
+             THEN now()
+           ELSE paid_at
+         END
+   WHERE id = p_order_id;
+
+  -- Jika bukti QRIS ditolak dan dikembalikan ke pending.
+  IF v_from = 'awaiting_verification'
+     AND p_to_status = 'pending_payment' THEN
+
     UPDATE payments
-       SET status = 'rejected', verified_by = p_admin_id, verified_at = now()
+       SET status = 'rejected',
+           reject_reason = COALESCE(p_reason, reject_reason),
+           verified_by = p_admin_id,
+           verified_at = now()
      WHERE order_id = p_order_id AND status = 'pending';
 
     INSERT INTO payments (order_id, method, amount, status)
@@ -588,7 +647,7 @@ COMMIT;
 -- OPSIONAL (jalankan terpisah): akun database khusus untuk aplikasi,
 -- supaya aplikasi tidak memakai superuser "postgres".
 -- ---------------------------------------------------------------------
--- CREATE ROLE studio_app LOGIN PASSWORD 'GANTI_DENGAN_PASSWORD_KUAT';
+-- CREATE ROLE studio_app LOGIN PASSWORD '<isi password kuat saat menjalankan perintah>';
 -- GRANT CONNECT ON DATABASE studio_craft TO studio_app;
 -- GRANT USAGE ON SCHEMA public TO studio_app;
 -- GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO studio_app;

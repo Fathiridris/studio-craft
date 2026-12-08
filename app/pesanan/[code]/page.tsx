@@ -20,6 +20,10 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   const waitingCash = order.paymentMethod === "cash" && order.status === "pending_payment";
   const settings = waitingQris ? await getPaymentSettings() : null;
 
+  // Batas maksimal pembuatan produk: 7 hari sejak orders.created_at
+  // (bukan sejak pembayaran atau konfirmasi admin).
+  const maxProductionAt = new Date(new Date(order.createdAt).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
   return (
     <div className="flex flex-col gap-6">
       <header>
@@ -86,7 +90,11 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
           {order.productName} - {order.sizeLabel} - {order.beadCount} manik
         </p>
         <p>Batch: {order.batchName}</p>
-        {order.estimatedReadyAt && <p>Estimasi selesai: {formatDate(order.estimatedReadyAt)}</p>}
+        <p className="border border-foreground p-2 text-sm">
+          Produk membutuhkan waktu maksimal 7 hari untuk dibuat
+          <br />
+          Batas waktu pembuatan (dibuat + 7 hari): {formatDate(maxProductionAt)}.
+        </p>
         <p>
           Total: <strong>{rupiah(order.totalPrice)}</strong> ({order.paymentMethod === "qris" ? "QRIS" : "Tunai"})
         </p>

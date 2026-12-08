@@ -10,7 +10,7 @@ if (!email) {
 }
 const password = await readHiddenPassword("Password admin (tidak terlihat saat diketik): ");
 if (password.length < 8) {
-  console.error("Password minimal 8 karakter.");
+  console.error("Password minimal 8 karakter");
   process.exit(1);
 }
 const salt = crypto.randomBytes(16).toString("hex");

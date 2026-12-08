@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { pool, verifyPassword, createSession, loginAllowed, recordLoginFailure, clearLoginFailures } from "../lib";
+import { pool, verifyPassword, createSession, loginAllowed, recordLoginFailure, clearLoginFailures, DUMMY_HASH } from "../lib";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
@@ -9,9 +9,22 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     const email = String(formData.get("email") ?? "").trim().toLowerCase();
     const password = String(formData.get("password") ?? "");
     if (!(await loginAllowed(email))) redirect("/admin/login?error=rate");
-    const r = await pool.query("SELECT id, password_hash FROM admins WHERE lower(email)=$1 AND is_active=true", [email]);
-    const row = r.rows[0];
-    if (!row || !verifyPassword(password, row.password_hash)) {
+
+    let row: { id: string; password_hash: string } | undefined;
+    try {
+      const r = await pool.query("SELECT id, password_hash FROM admins WHERE lower(email)=$1 AND is_active=true", [email]);
+      row = r.rows[0];
+    } catch {
+      // Kegagalan database tidak membocorkan detail; pesan sama dengan
+      // kredensial salah agar percobaan tidak bisa dibedakan.
+      redirect("/admin/login?error=1");
+    }
+
+    // Verifikasi selalu dijalankan (hash dummy saat email tidak ditemukan)
+    // supaya waktu respons seragam dan keberadaan email tidak bisa
+    // ditebak dari timing.
+    const ok = verifyPassword(password, row ? row.password_hash : DUMMY_HASH);
+    if (!row || !ok) {
       await recordLoginFailure(email);
       redirect("/admin/login?error=1");
     }

@@ -57,7 +57,7 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
           <h2 className="text-xl font-bold">Data Pemesan</h2>
 
           <label className="flex flex-col gap-1">
-            Nama
+            Nama & Kelas
             <input className={field} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={60} />
           </label>
 

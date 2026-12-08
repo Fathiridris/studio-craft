@@ -92,9 +92,8 @@ COMMIT;
 -- SELECT change_order_status((SELECT id FROM orders WHERE order_code = 'KODE'), 'cancelled', NULL);
 
 -- ---------------------------------------------------------------------
--- BUAT AKUN ADMIN PERTAMA (opsional, lewat SQL; atau buat lewat aplikasi)
--- Memakai bcrypt dari ekstensi pgcrypto. Ganti email dan password.
+-- BUAT AKUN ADMIN PERTAMA
+-- Jangan memasukkan password lewat SQL/seed. Gunakan skrip resmi yang
+-- meminta password lewat stdin tersembunyi:
+--   node --env-file=.env.local scripts/create-admin.mjs "email" "Nama Lengkap"
 -- ---------------------------------------------------------------------
--- CREATE EXTENSION IF NOT EXISTS pgcrypto;
--- INSERT INTO admins (email, full_name, password_hash)
--- VALUES ('admin@contoh.com', 'Admin Studio Craft', crypt('GANTI_PASSWORD_INI', gen_salt('bf')));

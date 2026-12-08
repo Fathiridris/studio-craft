@@ -19,7 +19,7 @@ export async function updateBeadStock(formData: FormData) {
   }
 
   if (!Number.isSafeInteger(qty) || qty < 0) {
-    throw new Error("Jumlah stok tidak valid.");
+    throw new Error("Jumlah stok tidak valid");
   }
 
   let result;

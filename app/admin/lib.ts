@@ -38,6 +38,12 @@ export function hashPassword(password: string) {
   return `scrypt$${salt}$${hash}`;
 }
 
+// Hash dummy (salt acak, bukan kredensial, tidak terhubung ke akun mana
+// pun) untuk menyetarkan kerja scrypt saat email login tidak ditemukan,
+// sehingga waktu respons tidak membocorkan keberadaan email admin.
+const DUMMY_HASH = hashPassword(crypto.randomBytes(32).toString("hex"));
+export { DUMMY_HASH };
+
 // ---------------------------------------------------------------------
 // Rate limiting login admin.
 // State disimpan di database (tabel admin_login_throttle, lihat

@@ -76,9 +76,9 @@ export default function Builder({ data }: { data: BuilderData }) {
   const [notice, setNotice] = useState("");
 
   const product = products.find((p) => p.id === productId);
-  if (!product) return <p>Belum ada produk. Jalankan seed.sql dulu.</p>;
+  if (!product) return <p>Belum ada produk</p>;
   const size = product.sizes.find((s) => s.id === sizeIds[product.id]) ?? product.sizes[0];
-  if (!size) return <p>Produk ini belum punya pilihan ukuran.</p>;
+  if (!size) return <p>Produk ini belum punya pilihan ukuran</p>;
   const design = designs[product.id] ?? [];
 
   const setDesign = (ids: string[]) => setDesigns((d) => ({ ...d, [product.id]: ids }));
@@ -88,8 +88,8 @@ export default function Builder({ data }: { data: BuilderData }) {
     if (r !== "ok") {
       setNotice(
         r === "stock"
-          ? `${bead.name} sudah habis untuk rangkaian ini.`
-          : "Rangkaian sudah penuh untuk ukuran ini."
+          ? `${bead.name} sudah habis untuk rangkaian ini`
+          : "Rangkaian sudah penuh untuk ukuran ini"
       );
       return;
     }
@@ -120,7 +120,7 @@ export default function Builder({ data }: { data: BuilderData }) {
     }
     setNotice(
       kept.length < design.length
-        ? `Ukuran lebih kecil: ${design.length - kept.length} manik terakhir dilepas.`
+        ? `Ukuran lebih kecil: ${design.length - kept.length} manik terakhir dilepas`
         : ""
     );
     setDesign(kept);
@@ -131,7 +131,7 @@ function buildName() {
   const letters = nameInput.toUpperCase().replace(/[^A-Z]/g, "");
 
   if (!letters) {
-    setNotice("Ketik nama dengan huruf A-Z.");
+    setNotice("Ketik nama dengan huruf A-Z");
     return;
   }
 
@@ -141,7 +141,6 @@ function buildName() {
       .map((b) => [b.labelChar as string, b])
   );
 
-  // Pertahankan rangkaian yang sudah ada
   let built: string[] = [...design];
   let skipped = 0;
 
@@ -160,8 +159,8 @@ function buildName() {
 
   setNotice(
     skipped
-      ? `${skipped} huruf tidak bisa dipasang (habis atau melebihi kapasitas).`
-      : "Huruf berhasil ditambahkan ke rangkaian!"
+      ? `${skipped} huruf tidak bisa dipasang (habis atau melebihi kapasitas)`
+      : "Huruf berhasil ditambahkan ke rangkaian"
   );
 }
 
@@ -175,7 +174,7 @@ function buildName() {
       ? `${(totalWidth / 10).toFixed(1)} / ${size.lengthMm / 10} cm`
       : `${design.length} / ${size.maxBeads ?? 0} manik`;
 
-  // Bentuk preview: gelang = lingkaran, strap phone = oval berdiri + tali, keychain = garis lurus + cincin
+  // Bentuk preview
   const isOval = product.layout === "vertical_loop";
   const path = makePath(isOval ? 70 : 140, 140, 200, isOval ? 230 : 200);
   const MAX_PX_PER_MM = 6; // batas ukuran manik di oval (8 mm = 48 px)

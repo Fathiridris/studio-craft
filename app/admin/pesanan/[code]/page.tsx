@@ -124,7 +124,7 @@ async function OrderDetailView({
       {err && <p role="alert" className="rounded border border-red-600 p-3 text-sm text-red-600">{err}</p>}
 
       <div className="space-y-1 rounded-xl border p-4 text-sm">
-        <div>Nama: <b>{o.customer_name}</b></div>
+        <div>Nama & Kelas: <b>{o.customer_name}</b></div>
         <div>HP: <b>{o.customer_phone}</b></div>
         {o.customer_note && <div>Catatan: {o.customer_note}</div>}
         <div>Produk: <b>{o.product_name}</b> - {o.size_label} - {o.bead_count} manik</div>
