@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pool, requireAdmin } from "../lib";
 import { createPasswordResetToken } from "@/lib/customer-auth";
+import CopyLinkButton from "./CopyLinkButton";
 
 async function buildOrigin() {
   const h = await headers();
@@ -83,7 +84,7 @@ export default async function PelangganPage({
         <h2 className="mb-2 text-lg font-semibold">Buat Tautan Reset Password</h2>
         <p className="mb-3 text-sm text-gray-500">
           Tautan berlaku 30 menit dan hanya bisa dipakai sekali. Kirim lewat
-          WhatsApp ke customer setelah tautan muncul.
+          Email Customer
         </p>
         <form action={generateResetLink} className="flex flex-wrap gap-2">
           <input
@@ -102,6 +103,15 @@ export default async function PelangganPage({
               Tautan untuk {email} (tampilkan sekali, jangan simpan):
             </p>
             <code className="block break-all rounded bg-white p-2 text-xs">{fullLink}</code>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <CopyLinkButton link={fullLink} />
+              <a
+                href={`mailto:${email}?subject=${encodeURIComponent("Reset Password Studio Craft")}&body=${encodeURIComponent(`Halo,\n\nBerikut tautan reset password akun Studio Craft Anda (berlaku 30 menit, sekali pakai):\n\n${fullLink}\n\nJika Anda tidak meminta reset ini, abaikan email ini — password Anda tidak berubah.`)}`}
+                className="rounded border px-3 py-1 text-sm"
+              >
+                Buka Draft Email
+              </a>
+            </div>
           </div>
         )}
       </section>
@@ -109,7 +119,7 @@ export default async function PelangganPage({
       <section>
         <h2 className="mb-3 text-lg font-semibold">Daftar Customer ({customers.length})</h2>
         {customers.length === 0 ? (
-          <p className="text-gray-500">Belum ada customer terdaftar.</p>
+          <p className="text-gray-500">Belum ada customer terdaftar</p>
         ) : (
           <ul className="divide-y rounded-xl border">
             {customers.map((c) => (

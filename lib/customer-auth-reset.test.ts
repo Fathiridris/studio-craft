@@ -8,6 +8,7 @@ import {
   createPasswordResetToken,
   consumePasswordResetToken,
   invalidateCustomerSessions,
+  recordPasswordResetRequest,
 } from "./customer-auth";
 
 // Test alur reset password self-service. Memakai database sungguhan
@@ -42,7 +43,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (customerId) await pool.query("DELETE FROM customers WHERE id = $1", [customerId]);
+  if (customerId) {
+    await pool.query("DELETE FROM password_reset_requests WHERE email = $1", [EMAIL]);
+    await pool.query("DELETE FROM customers WHERE id = $1", [customerId]);
+  }
   await pool.end();
 });
 
@@ -124,6 +128,43 @@ describe("consumePasswordResetToken", () => {
   it("token acak yang tidak ada ditolak", async () => {
     expect(await consumePasswordResetToken(randomBytes(32).toString("hex"))).toBeNull();
     expect(await consumePasswordResetToken("")).toBeNull();
+  });
+});
+
+describe("recordPasswordResetRequest (pengajuan dari /lupa-password)", () => {
+  it("email terdaftar: permintaan tercatat dengan waktu", async () => {
+    const res = await recordPasswordResetRequest(EMAIL);
+    expect(res).toEqual({ ok: true });
+    const { rows } = await pool.query(
+      "SELECT email, created_at, processed_at FROM password_reset_requests WHERE email = $1",
+      [EMAIL]
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].processed_at).toBeNull();
+  });
+
+  it("email tidak terdaftar: ditolak dan tidak tercatat", async () => {
+    const res = await recordPasswordResetRequest("bukan-customer@example.com");
+    expect(res).toEqual({ ok: false, reason: "not_registered" });
+    const { rows } = await pool.query(
+      "SELECT 1 FROM password_reset_requests WHERE email = $1",
+      ["bukan-customer@example.com"]
+    );
+    expect(rows).toHaveLength(0);
+  });
+
+  it("email tidak valid: ditolak", async () => {
+    expect(await recordPasswordResetRequest("bukan-email")).toEqual({
+      ok: false,
+      reason: "invalid",
+    });
+  });
+
+  it("rate limit: maksimal 3 pengajuan per jam per email", async () => {
+    await recordPasswordResetRequest(EMAIL);
+    await recordPasswordResetRequest(EMAIL);
+    const fourth = await recordPasswordResetRequest(EMAIL);
+    expect(fourth).toEqual({ ok: false, reason: "rate_limited" });
   });
 });
 

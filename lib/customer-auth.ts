@@ -153,3 +153,38 @@ export async function consumePasswordResetToken(token: string): Promise<string |
 export async function invalidateCustomerSessions(customerId: string) {
   await pool.query("DELETE FROM customer_sessions WHERE customer_id = $1", [customerId]);
 }
+
+// ---------------------------------------------------------------------
+// Permintaan reset password dari customer (/lupa-password). Hanya
+// mencatat pengajuan — token tidak dibuat di sini; admin yang
+// memproses lewat dashboard. Yang tercatat hanya email dan waktu;
+// respons ke customer selalu generik agar email tak bisa ditebak.
+// ---------------------------------------------------------------------
+export type ResetRequestResult = { ok: true } | { ok: false; reason: "invalid" | "not_registered" | "rate_limited" };
+
+const REQUEST_RATE_LIMIT = 3;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export async function recordPasswordResetRequest(email: string): Promise<ResetRequestResult> {
+  const normalized = email.trim().toLowerCase();
+  if (!EMAIL_RE.test(normalized) || normalized.length > 120) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const { rows: customer } = await pool.query(
+    "SELECT id FROM customers WHERE lower(email) = $1",
+    [normalized]
+  );
+  if (!customer[0]) return { ok: false, reason: "not_registered" };
+
+  // Rate limit: maksimal 3 pengajuan per jam per email.
+  const { rows: recent } = await pool.query(
+    `SELECT count(*)::int AS n FROM password_reset_requests
+      WHERE email = $1 AND created_at > now() - interval '1 hour'`,
+    [normalized]
+  );
+  if ((recent[0]?.n ?? 0) >= REQUEST_RATE_LIMIT) return { ok: false, reason: "rate_limited" };
+
+  await pool.query("INSERT INTO password_reset_requests (email) VALUES ($1)", [normalized]);
+  return { ok: true };
+}

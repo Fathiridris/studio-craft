@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pool, requireAdmin, destroySession } from "./lib";
+import { createPasswordResetToken } from "@/lib/customer-auth";
 
 export default async function AdminDashboard() {
   const admin = await requireAdmin();
@@ -63,6 +64,33 @@ const paidOrders = (
   )
 ).rows;
 
+  const resetRequests = (
+    await pool.query(
+      `SELECT id, email, created_at, processed_at
+         FROM password_reset_requests
+        ORDER BY processed_at NULLS FIRST, created_at DESC
+        LIMIT 20`
+    )
+  ).rows as { id: string; email: string; created_at: string; processed_at: string | null }[];
+
+  // Proses permintaan reset: buat token reset (mekanisme yang sama dengan
+  // halaman pelanggan), tandai permintaan diproses, lalu tampilkan link
+  // di /admin/pelanggan untuk disalin dan dikirim manual ke email customer.
+  async function processResetRequest(formData: FormData) {
+    "use server";
+    await requireAdmin();
+    const email = String(formData.get("email") ?? "").trim().toLowerCase();
+    const req = await createPasswordResetToken(email);
+    if (!req.ok) {
+      redirect(`/admin/pelanggan?err=${req.reason}&email=${encodeURIComponent(email)}`);
+    }
+    await pool.query(
+      "UPDATE password_reset_requests SET processed_at = now() WHERE email = $1 AND processed_at IS NULL",
+      [email]
+    );
+    redirect(`/admin/pelanggan?link=${encodeURIComponent(`/reset-password?token=${req.token}`)}&email=${encodeURIComponent(email)}`);
+  }
+
   async function logout() {
     "use server";
     await destroySession();
@@ -118,9 +146,46 @@ const paidOrders = (
       </section>
       
       <section>
-  <h2 className="mb-3 text-lg font-semibold">
-    Pesanan COD — Menunggu Pembayaran ({cashOrders.length})
-  </h2>
+        <h2 className="mb-3 text-lg font-semibold">
+          Permintaan Reset Password ({resetRequests.filter((r) => !r.processed_at).length} menunggu)
+        </h2>
+        {resetRequests.length === 0 ? (
+          <p className="text-gray-500">Belum ada permintaan reset password.</p>
+        ) : (
+          <ul className="divide-y rounded-xl border">
+            {resetRequests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div>
+                  <div className="font-medium">{r.email}</div>
+                  <div className="text-xs text-gray-500">
+                    Diminta: {new Date(r.created_at).toLocaleString("id-ID")}
+                    {r.processed_at && ` · Diproses: ${new Date(r.processed_at).toLocaleString("id-ID")}`}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {r.processed_at ? (
+                    <span className="rounded-full bg-green-100 px-2 py-1 text-xs text-green-700">
+                      Sudah diproses
+                    </span>
+                  ) : (
+                    <form action={processResetRequest}>
+                      <input type="hidden" name="email" value={r.email} />
+                      <button className="rounded border px-3 py-1 text-sm hover:bg-gray-50">
+                        Buat Link Reset
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">
+          Pesanan COD — Menunggu Pembayaran ({cashOrders.length})
+        </h2>
 
   {cashOrders.length === 0 ? (
     <p className="text-gray-500">

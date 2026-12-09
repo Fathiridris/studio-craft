@@ -7,13 +7,11 @@ import {
   destroySession,
   hashPassword,
   verifyPassword,
-  createPasswordResetToken,
   consumePasswordResetToken,
   invalidateCustomerSessions,
+  recordPasswordResetRequest,
 } from "@/lib/customer-auth";
 import { isSafeRedirect } from "@/lib/safe-redirect";
-import { isMailerConfigured, sendPasswordResetEmail } from "@/lib/mailer";
-import { headers } from "next/headers";
 import type { FormState } from "@/lib/types";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,38 +65,14 @@ export async function logoutAction() {
   redirect("/");
 }
 
-// Permintaan reset password dari halaman publik /lupa-password.
-// Pesan selalu sama apapun hasilnya agar tidak membocorkan
-// email mana yang terdaftar. Link reset dikirim langsung ke email
-// customer (self-service); penjual juga bisa membuat link manual
-// dari panel admin (app/admin/pelanggan).
-export async function requestPasswordResetAction(
-  _prev: FormState,
-  formData: FormData
-): Promise<FormState> {
-  // Cek konfigurasi email lebih dulu — statis dan tidak bergantung pada
-  // email yang dikirim, jadi tidak bisa dipakai untuk menebak email.
-  if (!isMailerConfigured()) {
-    return {
-      error:
-        "Layanan email belum dikonfigurasi. Minta tautan reset ke penjual melalui WhatsApp.",
-    };
-  }
-
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  if (EMAIL.test(email) && email.length <= 120) {
-    const req = await createPasswordResetToken(email).catch(() => null);
-    // not_found (email tak terdaftar) dan rate_limited sama-sama diperlakukan
-    // sebagai sukses di depan customer: pesan generik, tidak membocorkan apa pun.
-    if (req?.ok) {
-      const h = await headers();
-      const host = h.get("host") ?? "localhost:3000";
-      const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-      const resetUrl = `${proto}://${host}/reset-password?token=${req.token}`;
-      await sendPasswordResetEmail(email, resetUrl, req.expiresAt).catch(() => null);
-    }
-  }
-  redirect("/lupa-password?ok=1");
+// Pengajuan reset password dari halaman publik /lupa-password.
+// Hanya MENCATAT permintaan — link reset dibuat admin lewat dashboard
+// dan dikirim manual ke email customer. Respons selalu generik (redirect
+// sama untuk semua kasus) agar keberadaan email tidak bisa ditebak.
+export async function requestPasswordResetAction(formData: FormData): Promise<void> {
+  const email = String(formData.get("email") ?? "");
+  await recordPasswordResetRequest(email).catch(() => null);
+  redirect("/lupa-password?sent=1");
 }
 
 // Pasang password baru memakai token dari tautan penjual.

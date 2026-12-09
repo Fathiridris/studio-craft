@@ -19,7 +19,7 @@ function MasukForm() {
       <h1 className="mb-4 text-3xl font-bold">Masuk</h1>
       {resetOk && (
         <p role="status" className="mb-4 border border-foreground p-2 text-sm">
-          Password berhasil diganti. Silakan masuk dengan password baru.
+          Password berhasil diganti. Silakan masuk dengan password baru
         </p>
       )}
       <form action={formAction} className="flex flex-col gap-3">
