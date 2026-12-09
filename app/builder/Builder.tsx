@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Bead, BuilderData, SizeOption } from "@/lib/types";
+import { loadBuilderDraft } from "@/lib/builder-draft";
 import CheckoutPanel from "./CheckoutPanel";
 
 const rupiah = (n: number) => "Rp " + new Intl.NumberFormat("id-ID").format(n);
@@ -60,7 +61,9 @@ function textColor(hex: string | null) {
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? "#000000" : "#ffffff";
 }
 
-export default function Builder({ data }: { data: BuilderData }) {
+/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable react-hooks/immutability */
+export default function Builder({ data, isLoggedIn }: { data: BuilderData; isLoggedIn: boolean }) {
   const { products, categories, beads } = data;
   const beadMap = useMemo(() => new Map(beads.map((b) => [b.id, b])), [beads]);
   const maxBeadWidth = useMemo(
@@ -74,6 +77,28 @@ export default function Builder({ data }: { data: BuilderData }) {
   const [category, setCategory] = useState("all");
   const [nameInput, setNameInput] = useState("");
   const [notice, setNotice] = useState("");
+  const [draftLoaded, setDraftLoaded] = useState(false);
+
+  useEffect(() => {
+    if (draftLoaded) return;
+    const draft = loadBuilderDraft();
+    if (draft) {
+      const { productId: draftProductId, sizeId: draftSizeId, beadIds: draftBeadIds } = draft;
+      const productExists = products.some((p) => p.id === draftProductId);
+      const sizeExists = productExists 
+        ? products.find((p) => p.id === draftProductId)?.sizes.some((s) => s.id === draftSizeId)
+        : false;
+      const beadsExist = draftBeadIds.every((id) => beadMap.has(id));
+      
+      if (productExists && sizeExists && beadsExist) {
+        setProductId(draftProductId);
+        setSizeIds((prev) => ({ ...prev, [draftProductId]: draftSizeId }));
+        setDesigns((prev) => ({ ...prev, [draftProductId]: draftBeadIds }));
+        setNotice("Draft rangkaian dipulihkan");
+      }
+    }
+    setDraftLoaded(true);
+  }, [products, beadMap, draftLoaded]);
 
   const product = products.find((p) => p.id === productId);
   if (!product) return <p>Belum ada produk</p>;
@@ -303,6 +328,7 @@ function buildName() {
           sizeId={size.id}
           beadIds={design}
           totalPrice={totalPrice}
+          isLoggedIn={isLoggedIn}
         />
       </section>
 

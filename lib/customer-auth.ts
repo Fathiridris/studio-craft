@@ -66,3 +66,90 @@ export async function getCustomer(): Promise<Customer | null> {
   const r = rows[0];
   return r ? { id: r.id, email: r.email, fullName: r.full_name, phone: r.phone } : null;
 }
+
+// ---------------------------------------------------------------------
+// Reset password pelanggan. Dipakai dua jalur: self-service (customer
+// minta link lewat /lupa-password, link dikirim via email) dan manual
+// (penjual membuat link di panel admin, dikirim lewat WhatsApp).
+// Token sekali pakai, berlaku 30 menit, dibatasi maksimal 3 permintaan
+// per jam per email. Yang disimpan di database hanya hash token.
+// ---------------------------------------------------------------------
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
+const RESET_RATE_LIMIT = 3;
+const RESET_RATE_WINDOW_MS = 60 * 60 * 1000;
+
+export type PasswordResetRequest = { token: string; expiresAt: Date };
+export type PasswordResetResult =
+  | { ok: true; token: string; expiresAt: Date }
+  | { ok: false; reason: "not_found" | "rate_limited" };
+
+export async function createPasswordResetToken(email: string): Promise<PasswordResetResult> {
+  const { rows } = await pool.query(
+    "SELECT id FROM customers WHERE lower(email) = $1",
+    [email]
+  );
+  const customer = rows[0];
+  if (!customer) return { ok: false, reason: "not_found" };
+
+  // Rate limit: hitung token yang dibuat untuk customer ini dalam 1 jam terakhir.
+  const { rows: recent } = await pool.query(
+    `SELECT count(*)::int AS n FROM customer_password_resets
+      WHERE customer_id = $1 AND created_at > now() - ($2::bigint * interval '1 millisecond')`,
+    [customer.id, RESET_RATE_WINDOW_MS]
+  );
+  if ((recent[0]?.n ?? 0) >= RESET_RATE_LIMIT) return { ok: false, reason: "rate_limited" };
+
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+  // Tandai token lama milik customer ini sebagai terpakai supaya link
+  // lama tidak berlaku. Riwayat barisnya dipertahankan sebagai dasar
+  // hitungan rate limit (jangan DELETE — riwayat created_at harus ada).
+  await pool.query(
+    "UPDATE customer_password_resets SET used_at = now() WHERE customer_id = $1 AND used_at IS NULL",
+    [customer.id]
+  );
+  await pool.query(
+    `INSERT INTO customer_password_resets (token_hash, customer_id, expires_at)
+     VALUES ($1, $2, $3)`,
+    [sha256(token), customer.id, expiresAt]
+  );
+  return { ok: true, token, expiresAt };
+}
+
+// Pakai token sekali: valid, belum terpakai, belum kedaluwarsa.
+// Mengembalikan id customer, lalu token ditandai terpakai.
+export async function consumePasswordResetToken(token: string): Promise<string | null> {
+  if (!token || token.length > 128) return null;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const { rows } = await client.query(
+      `SELECT customer_id FROM customer_password_resets
+        WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+        FOR UPDATE`,
+      [sha256(token)]
+    );
+    const row = rows[0];
+    if (!row) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    await client.query(
+      "UPDATE customer_password_resets SET used_at = now() WHERE token_hash = $1",
+      [sha256(token)]
+    );
+    await client.query("COMMIT");
+    return row.customer_id;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
+// Invalidasi semua session customer (dipakai setelah reset password
+// berhasil supaya sesi lama di perangkat mana pun tidak berlaku lagi).
+export async function invalidateCustomerSessions(customerId: string) {
+  await pool.query("DELETE FROM customer_sessions WHERE customer_id = $1", [customerId]);
+}

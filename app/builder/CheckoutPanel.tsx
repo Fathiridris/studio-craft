@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { createOrderAction } from "@/app/actions";
 import { rupiah } from "@/lib/format";
+import { saveBuilderDraft } from "@/lib/builder-draft";
 import type { Batch } from "@/lib/types";
 
 type Props = {
@@ -11,10 +13,13 @@ type Props = {
   sizeId: string;
   beadIds: string[];
   totalPrice: number;
+  isLoggedIn: boolean;
 };
 
-export default function CheckoutPanel({ batch, productId, sizeId, beadIds, totalPrice }: Props) {
+export default function CheckoutPanel({ batch, productId, sizeId, beadIds, totalPrice, isLoggedIn }: Props) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [showLoginWarning, setShowLoginWarning] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -39,15 +44,48 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
     });
   }
 
+  function handleContinue() {
+    if (!isLoggedIn) {
+      setShowLoginWarning(true);
+      return;
+    }
+    setOpen(true);
+  }
+
+  function handleLoginNow() {
+    saveBuilderDraft({ productId, sizeId, beadIds });
+    setShowLoginWarning(false);
+    router.push("/masuk?from=/builder");
+  }
+
+  function handleCloseWarning() {
+    setShowLoginWarning(false);
+  }
+
   const field = "w-full border border-foreground px-3 py-2";
 
   return (
     <div className="flex flex-col gap-3">
+      {showLoginWarning && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-background border border-foreground p-6 max-w-md w-full text-center">
+            <h2 className="text-xl font-bold mb-4">Kamu harus login terlebih dahulu untuk melanjutkan pemesanan</h2>
+            <div className="flex gap-4 justify-center">
+              <button type="button" onClick={handleCloseWarning} className="border border-foreground px-6 py-2">
+                Batal
+              </button>
+              <button type="button" onClick={handleLoginNow} className="bg-foreground px-6 py-2 text-background">
+                Login Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {!open ? (
         <button
           type="button"
           disabled={!batch || beadIds.length === 0}
-          onClick={() => setOpen(true)}
+          onClick={handleContinue}
           className="bg-foreground px-6 py-3 text-background disabled:opacity-40"
         >
           Lanjut Pesan

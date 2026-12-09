@@ -1,14 +1,19 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getBuilderData } from "@/lib/queries";
+import { getCustomer } from "@/lib/customer-auth";
 import Builder from "./Builder";
 import Link from "next/link";
 
 async function BuilderLoader() {
   await connection();
-  const data = await getBuilderData();
-  return <Builder data={data} />;
+  const [data, customer] = await Promise.all([
+    getBuilderData(),
+    getCustomer(),
+  ]);
+  return <Builder data={data} isLoggedIn={customer !== null} />;
 }
+
 
 export default function BuilderPage() {
   return (

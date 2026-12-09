@@ -63,6 +63,7 @@ export async function createOrderAction(input: OrderInput) {
   if (!batch) return fail("Pre-order belum dibuka atau sudah ditutup.");
 
   const customer = await getCustomer();
+  if (!customer) return fail("Silakan login terlebih dahulu untuk melanjutkan pemesanan.");
 
   let code: string;
   try {

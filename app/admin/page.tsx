@@ -94,6 +94,13 @@ const paidOrders = (
   </Link>
 
   <Link
+    href="/admin/pelanggan"
+    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
+  >
+    Pelanggan
+  </Link>
+
+  <Link
     href="/admin/password"
     className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50"
   >

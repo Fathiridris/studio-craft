@@ -73,7 +73,7 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
       )}
 
       {order.status === "awaiting_verification" && (
-        <p className="border border-foreground p-4">Bukti bayar sudah diterima. Penjual akan memverifikasinya.</p>
+        <p className="border border-foreground p-4">Bukti bayar sudah diterima. Penjual akan memverifikasinya</p>
       )}
       {(order.status === "expired" || order.status === "cancelled") && (
         <p className="border border-foreground p-4">
@@ -89,7 +89,6 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
         <p>
           {order.productName} - {order.sizeLabel} - {order.beadCount} manik
         </p>
-        <p>Batch: {order.batchName}</p>
         <p className="border border-foreground p-2 text-sm">
           Produk membutuhkan waktu maksimal 7 hari untuk dibuat
           <br />
