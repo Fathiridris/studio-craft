@@ -1,16 +1,9 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pool, requireAdmin } from "../lib";
 import { createPasswordResetToken } from "@/lib/customer-auth";
+import { appBaseUrlErrorText, resolveAppBaseUrl } from "@/lib/app-url";
 import CopyLinkButton from "./CopyLinkButton";
-
-async function buildOrigin() {
-  const h = await headers();
-  const host = h.get("host") ?? "localhost:3000";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return `${proto}://${host}`;
-}
 
 export default async function PelangganPage({
   searchParams,
@@ -19,7 +12,8 @@ export default async function PelangganPage({
 }) {
   await requireAdmin();
   const { err, link, email } = await searchParams;
-  const origin = await buildOrigin();
+  // Base URL link reset hanya dari APP_URL (server-side), bukan Host header.
+  const appUrl = resolveAppBaseUrl(process.env.APP_URL, process.env.NODE_ENV);
 
   const customers = (
     await pool.query(
@@ -62,7 +56,8 @@ export default async function PelangganPage({
           ? "Batas permintaan reset tercapai untuk email ini (maksimal 3 per jam). Coba lagi nanti."
           : null;
 
-  const fullLink = link ? `${origin}${link}` : null;
+  const fullLink = appUrl.ok && link ? `${appUrl.baseUrl}${link}` : null;
+  const appUrlErrorText = !appUrl.ok ? appBaseUrlErrorText(appUrl.reason) : null;
 
   return (
     <main className="mx-auto max-w-4xl space-y-8 p-6">
@@ -97,20 +92,19 @@ export default async function PelangganPage({
           />
           <button className="rounded bg-black p-2 text-white">Buat Tautan</button>
         </form>
+        {appUrlErrorText && (
+          <p className="mt-3 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-600">
+            {appUrlErrorText}
+          </p>
+        )}
         {fullLink && (
           <div className="mt-3 rounded border border-green-300 bg-green-50 p-3 text-sm">
             <p className="mb-1 font-medium text-green-700">
               Tautan untuk {email} (tampilkan sekali, jangan simpan):
             </p>
             <code className="block break-all rounded bg-white p-2 text-xs">{fullLink}</code>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-2">
               <CopyLinkButton link={fullLink} />
-              <a
-                href={`mailto:${email}?subject=${encodeURIComponent("Reset Password Studio Craft")}&body=${encodeURIComponent(`Halo,\n\nBerikut tautan reset password akun Studio Craft Anda (berlaku 30 menit, sekali pakai):\n\n${fullLink}\n\nJika Anda tidak meminta reset ini, abaikan email ini — password Anda tidak berubah.`)}`}
-                className="rounded border px-3 py-1 text-sm"
-              >
-                Buka Draft Email
-              </a>
             </div>
           </div>
         )}
