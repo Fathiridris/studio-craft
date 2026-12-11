@@ -4,12 +4,12 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // menyentuh database lokal maupun Neon, dan module initialization
 // tidak bisa membuka koneksi.
 const queryMock = vi.fn();
-vi.mock("../../lib/db", () => ({
+vi.mock("../lib/db", () => ({
   pool: { query: (...args: unknown[]) => queryMock(...args) },
 }));
 
 // Import setelah mock terpasang.
-const { default: handler, config } = await import("./expire-orders.mts");
+const { default: handler, config } = await import("../netlify/functions/expire-orders.mts");
 
 describe("netlify scheduled function expire-orders", () => {
   beforeEach(() => {
