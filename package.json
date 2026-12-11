@@ -10,6 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@netlify/blobs": "^11.1.13",
+    "@netlify/functions": "^7.0.0",
     "next": "16.4.5",
     "pg": "^8.23.1",
     "react": "19.3.0",

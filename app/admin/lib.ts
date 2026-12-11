@@ -1,13 +1,25 @@
-import { Pool } from "pg";
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { pool } from "@/lib/db";
 
-const g = globalThis as unknown as { _pool?: Pool };
-export const pool = g._pool ?? (g._pool = new Pool({ connectionString: process.env.DATABASE_URL }));
+// Pool database bersama (lib/db) diekspor ulang agar seluruh modul admin
+// memakai koneksi yang sama dan tidak ada Pool kedua yang dibuat.
+export { pool };
 
-const SECRET = process.env.ADMIN_SECRET ?? "";
-const sign = (v: string) => crypto.createHmac("sha256", SECRET).update(v).digest("hex");
+// ADMIN_SECRET wajib tersedia: tanpa fallback, tanpa nilai default, tanpa
+// pembuatan otomatis. Dibaca saat dipakai (bukan saat modul diimpor) supaya
+// production build tidak gagal ketika environment variable belum ada. Jika
+// tidak tersedia, createSession gagal (login tidak bisa membuat session)
+// dan getAdmin menolak semua session — sistem fail closed.
+const sign = (v: string) =>
+  crypto.createHmac("sha256", adminSecret()).update(v).digest("hex");
+
+function adminSecret(): string {
+  const secret = process.env.ADMIN_SECRET;
+  if (!secret) throw new Error("ADMIN_SECRET belum dikonfigurasi");
+  return secret;
+}
 
 export function verifyPassword(password: string, stored: string) {
   const [alg, salt, hash] = stored.split("$");
@@ -105,7 +117,8 @@ export async function clearLoginFailures(email: string) {
 
 export async function getAdmin() {
   const raw = (await cookies()).get("admin_session")?.value;
-  if (!raw || !SECRET) return null;
+  // Fail closed: tanpa ADMIN_SECRET tidak ada session yang dianggap valid.
+  if (!raw || !process.env.ADMIN_SECRET) return null;
   const [id, exp, sig] = raw.split(".");
   if (!id || !exp || !sig) return null;
   const expected = sign(`${id}.${exp}`);

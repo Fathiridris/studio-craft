@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { pool } from "@/lib/db";
+import { saveProof } from "@/lib/proof-storage";
+import { getCustomer } from "@/lib/customer-auth";
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const EXT: Record<string, string> = {
@@ -39,7 +39,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ code: stri
   try {
     await client.query("BEGIN");
     const o = await client.query(
-      `SELECT id, status, payment_method, expires_at FROM orders WHERE order_code = $1 FOR UPDATE`,
+      `SELECT id, status, payment_method, expires_at, customer_id FROM orders WHERE order_code = $1 FOR UPDATE`,
       [code]
     );
     const order = o.rows[0];
@@ -55,11 +55,19 @@ export async function POST(request: Request, ctx: { params: Promise<{ code: stri
       await client.query("ROLLBACK");
       return reply(false, "Batas waktu pembayaran sudah lewat.", 409);
     }
+    // Pesanan milik akun customer hanya boleh di-upload pemiliknya.
+    // Pesanan tanpa akun (guest) tetap mengandalkan kode pesanan, sesuai
+    // aturan bisnis yang sudah ada.
+    if (order.customer_id) {
+      const customer = await getCustomer();
+      if (!customer || customer.id !== order.customer_id) {
+        await client.query("ROLLBACK");
+        return reply(false, "Bukti bayar hanya bisa diunggah pemilik pesanan.", 403);
+      }
+    }
 
-    const dir = path.join(process.cwd(), "storage", "payment-proofs");
-    await mkdir(dir, { recursive: true });
     const filename = `${order.id}-${Date.now()}.${ext}`;
-    await writeFile(path.join(dir, filename), buf);
+    await saveProof(`payment-proofs/${filename}`, buf);
 
     await client.query(
       `UPDATE payments SET proof_url = $1 WHERE order_id = $2 AND status = 'pending'`,

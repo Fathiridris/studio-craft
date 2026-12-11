@@ -185,6 +185,18 @@ async function OrderDetailView({
     </div>
   )}
 
+      {o.proof_url && (
+        <div className="space-y-2 rounded-xl border p-4">
+          <h2 className="font-semibold">Bukti pembayaran</h2>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/admin/bukti/${o.order_code}`}
+            alt={`Bukti pembayaran ${o.order_code}`}
+            className="max-w-full rounded border"
+          />
+        </div>
+      )}
+
       {s === "awaiting_verification" && (
         <div className="space-y-4">
           <form action={approve}>

@@ -1,6 +1,5 @@
-import { readFile } from "fs/promises";
-import path from "path";
 import { getAdmin, pool } from "../../lib";
+import { readProof } from "@/lib/proof-storage";
 
 const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
@@ -18,11 +17,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ code: s
   const proof: string | undefined = r.rows[0]?.proof_url;
   if (!proof) return new Response("Not found", { status: 404 });
 
-  const file = path.join(process.cwd(), "storage", "payment-proofs", path.basename(proof));
   try {
-    const buf = await readFile(file);
-    const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
-    return new Response(buf, { headers: { "Content-Type": type, "Cache-Control": "private, no-store" } });
+    const buf = await readProof(proof);
+    if (!buf) return new Response("File tidak ditemukan", { status: 404 });
+    const type = TYPES[proof.slice(proof.lastIndexOf(".")).toLowerCase()] ?? "application/octet-stream";
+    return new Response(new Uint8Array(buf), { headers: { "Content-Type": type, "Cache-Control": "private, no-store" } });
   } catch {
     return new Response("File tidak ditemukan", { status: 404 });
   }
