@@ -25,7 +25,14 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<"cash" | "qris">("qris");
   const [error, setError] = useState("");
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [prevBeadIds, setPrevBeadIds] = useState(beadIds);
   const [pending, startTransition] = useTransition();
+
+  if (prevBeadIds !== beadIds) {
+    setPrevBeadIds(beadIds);
+    setDraftSaved(false);
+  }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -50,6 +57,11 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
       return;
     }
     setOpen(true);
+  }
+
+  function handleSaveDraft() {
+    saveBuilderDraft({ productId, sizeId, beadIds });
+    setDraftSaved(true);
   }
 
   function handleLoginNow() {
@@ -82,14 +94,31 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
         </div>
       )}
       {!open ? (
-        <button
-          type="button"
-          disabled={!batch || beadIds.length === 0}
-          onClick={handleContinue}
-          className="bg-foreground px-6 py-3 text-background disabled:opacity-40"
-        >
-          Lanjut Pesan
-        </button>
+        <>
+          {!batch && (
+            <p role="status" className="border border-foreground p-2 text-sm">
+              Pre-order belum dibuka atau sudah ditutup. Kamu tetap bisa menyusun gelang dan menyimpan
+              rancanganmu. Nantikan informasi pembukaan pre-order berikutnya.
+            </p>
+          )}
+          <button
+            type="button"
+            disabled={!batch || beadIds.length === 0}
+            onClick={handleContinue}
+            className="bg-foreground px-6 py-3 text-background disabled:opacity-40"
+          >
+            Lanjut Pesan
+          </button>
+          {!batch && beadIds.length > 0 && (
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              className="border border-foreground px-6 py-3"
+            >
+              {draftSaved ? "Rancangan Tersimpan" : "Simpan Rancangan"}
+            </button>
+          )}
+        </>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3 border border-foreground p-4">
           <h2 className="text-xl font-bold">Data Pemesan</h2>
