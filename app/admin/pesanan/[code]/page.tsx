@@ -128,7 +128,6 @@ async function OrderDetailView({
         <div>HP: <b>{o.customer_phone}</b></div>
         {o.customer_note && <div>Catatan: {o.customer_note}</div>}
         <div>Produk: <b>{o.product_name}</b> - {o.size_label} - {o.bead_count} manik</div>
-        <div>Batch: {o.batch_name}</div>
         <div>
           Total: <b>{rupiah(o.total_price)}</b> ({o.payment_method === "qris" ? "QRIS" : "Tunai"})
         </div>
