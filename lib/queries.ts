@@ -8,11 +8,13 @@ import type {
 } from "@/lib/types";
 
 export async function getOpenBatch(): Promise<Batch | null> {
+  // Always Open Preorder: batch 'open' selalu tersedia tanpa jendela waktu.
+  // Pembukaan/penutupan hanya lewat perubahan status oleh admin.
   const { rows } = await pool.query(
     `SELECT id, name, close_at,
             to_char(estimated_ready_at, 'YYYY-MM-DD') AS estimated_ready_at
        FROM preorder_batches
-      WHERE status = 'open' AND now() BETWEEN open_at AND close_at
+      WHERE status = 'open'
       ORDER BY close_at
       LIMIT 1`
   );

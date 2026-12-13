@@ -368,10 +368,10 @@ BEGIN
     RAISE EXCEPTION 'CUSTOMER_REQUIRED: nama dan nomor WhatsApp wajib diisi';
   END IF;
 
-  -- 2. batch harus sedang buka
+  -- 2. batch harus berstatus open (Always Open Preorder: tanpa cek
+  --    open_at/close_at; pembukaan/penutupan hanya lewat status)
   SELECT * INTO v_batch FROM preorder_batches WHERE id = p_batch_id;
-  IF NOT FOUND OR v_batch.status <> 'open'
-     OR now() < v_batch.open_at OR now() > v_batch.close_at THEN
+  IF NOT FOUND OR v_batch.status <> 'open' THEN
     RAISE EXCEPTION 'BATCH_CLOSED: batch pre-order tidak sedang dibuka';
   END IF;
 
