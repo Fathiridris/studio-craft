@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { pool } from "@/lib/db";
+import { sendAdminPasswordResetNotification } from "@/lib/email";
 
 const scrypt = promisify(scryptCb) as unknown as (
   password: string,
@@ -186,5 +187,34 @@ export async function recordPasswordResetRequest(email: string): Promise<ResetRe
   if ((recent[0]?.n ?? 0) >= REQUEST_RATE_LIMIT) return { ok: false, reason: "rate_limited" };
 
   await pool.query("INSERT INTO password_reset_requests (email) VALUES ($1)", [normalized]);
+
+  // Notifikasi email ke admin, hanya setelah INSERT berhasil. Batas tunggu
+  // NOTIFY_WAIT_MS menjaga respons pelanggan tetap cepat; kegagalan SMTP
+  // tidak pernah menggagalkan pencatatan (sendAdminPasswordResetNotification
+  // tidak melempar exception, dan database tetap sumber kebenaran —
+  // permintaan tetap tampil di dashboard admin walau email gagal).
+  // Isi notifikasi tidak pernah memuat token, password, atau link reset.
+  await waitAtMost(
+    sendAdminPasswordResetNotification(normalized, new Date()),
+    NOTIFY_WAIT_MS
+  );
+
   return { ok: true };
+}
+
+// Batas tunggu notifikasi: SMTP sendiri sudah punya timeout ketat di
+// lib/email.ts, race ini memastikan worst-case respons pelanggan maksimal
+// NOTIFY_WAIT_MS lebih lama. Timer di-unref agar tidak menahan event loop
+// (penting saat test dan serverless).
+const NOTIFY_WAIT_MS = 5000;
+
+function waitAtMost(p: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(), ms);
+    timer.unref?.();
+    p.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 }
