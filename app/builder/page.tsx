@@ -11,6 +11,7 @@ async function BuilderLoader() {
     getBuilderData(),
     getCustomer(),
   ]);
+
   return <Builder data={data} isLoggedIn={customer !== null} />;
 }
 
