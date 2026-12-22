@@ -6,10 +6,9 @@ import type {
   OrderSummary,
   PaymentSettings,
 } from "@/lib/types";
+import { getMaterialBuilderData } from "@/lib/material-queries";
 
 export async function getOpenBatch(): Promise<Batch | null> {
-  // Always Open Preorder: batch 'open' selalu tersedia tanpa jendela waktu.
-  // Pembukaan/penutupan hanya lewat perubahan status oleh admin.
   const { rows } = await pool.query(
     `SELECT id, name, close_at,
             to_char(estimated_ready_at, 'YYYY-MM-DD') AS estimated_ready_at
@@ -46,8 +45,10 @@ export async function getBuilderData(): Promise<BuilderData> {
     ),
     getOpenBatch(),
   ]);
-
+  const materialData = await getMaterialBuilderData();
   return {
+    ...materialData,
+
     products: pt.rows.map((p) => ({
       id: p.id,
       code: p.code,
@@ -64,7 +65,13 @@ export async function getBuilderData(): Promise<BuilderData> {
           priceAdjustment: s.price_adjustment,
         })),
     })),
-    categories: bc.rows.map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
+
+    categories: bc.rows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      slug: c.slug,
+    })),
+
     beads: be.rows.map((b) => ({
       id: b.id,
       categoryId: b.category_id,
@@ -76,6 +83,7 @@ export async function getBuilderData(): Promise<BuilderData> {
       widthMm: Number(b.width_mm),
       stockQty: b.stock_qty,
     })),
+
     batch,
   };
 }
@@ -99,7 +107,13 @@ export async function getOrderByCode(code: string): Promise<OrderDetail | null> 
 
   const [items, rejected] = await Promise.all([
     pool.query(
-      `SELECT oi.position, oi.unit_price, b.name, b.label_char, b.color_hex
+      `SELECT oi.position, oi.unit_price,
+              COALESCE(b.name, oi.snapshot_name) AS name,
+              b.label_char,
+              COALESCE(b.color_hex, oi.snapshot_color) AS color_hex,
+              COALESCE(oi.quantity, 1) AS quantity,
+              oi.length_cm,
+              COALESCE(oi.is_automatic, false) AS is_automatic
          FROM order_items oi
          LEFT JOIN beads b ON b.id = oi.bead_id
         WHERE oi.order_id = $1
@@ -132,6 +146,9 @@ export async function getOrderByCode(code: string): Promise<OrderDetail | null> 
       labelChar: i.label_char,
       colorHex: i.color_hex,
       unitPrice: i.unit_price,
+      quantity: i.quantity,
+      lengthCm: i.length_cm,
+      isAutomatic: i.is_automatic,
     })),
     proofRejected: rejected.rows.some((x) => x.proof_url),
     lastRejectReason: rejected.rows.find((x) => x.reject_reason)?.reject_reason ?? null,

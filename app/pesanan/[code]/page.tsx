@@ -101,11 +101,31 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
           {order.items.map((i) => (
             <li
               key={i.position}
-              className="flex h-10 min-w-10 items-center justify-center rounded-full border border-foreground px-2 text-sm"
-              style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
+              className="flex items-center gap-2 border border-foreground p-2 text-sm"
               title={i.name ?? ""}
             >
-              {i.labelChar ?? ""}
+              {i.labelChar ? (
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground"
+                  style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
+                >
+                  {i.labelChar}
+                </span>
+              ) : (
+                <span
+                  className="h-8 w-8 rounded-full border border-foreground"
+                  style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
+                />
+              )}
+
+              <span>
+                <strong>{i.name ?? "Material"}</strong>
+                <br />
+                {i.lengthCm !== null
+                  ? `${i.lengthCm} cm`
+                  : `Jumlah: ${i.quantity}`}
+                {i.isAutomatic && " · Otomatis"}
+              </span>
             </li>
           ))}
         </ol>
