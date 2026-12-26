@@ -1,10 +1,12 @@
+
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { pool, requireAdmin, setVerification } from "../../lib"; 
+import { pool, requireAdmin, setVerification } from "../../lib";
 import {
   changeOrderStatus,
-  confirmCashPayment,} from "../../order-actions";
+  confirmCashPayment,
+} from "../../order-actions";
 import { statusLabel } from "@/lib/status";
 import { formatDateTime, rupiah } from "@/lib/format";
 
@@ -23,22 +25,44 @@ function StatusButton({
     <form action={changeOrderStatus}>
       <input type="hidden" name="code" value={code} />
       <input type="hidden" name="to" value={to} />
-      <button className={`w-full rounded p-3 font-medium text-white ${className}`}>{label}</button>
+      <button className={`w-full px-4 py-3 text-sm font-medium text-white transition ${className}`}>
+        {label}
+      </button>
     </form>
   );
 }
 
-function CancelForm({ code, warning }: { code: string; warning?: string }) {
+function CancelForm({
+  code,
+  warning,
+}: {
+  code: string;
+  warning?: string;
+}) {
   return (
-    <form action={changeOrderStatus} className="space-y-2">
+    <form action={changeOrderStatus} className="space-y-3">
       <input type="hidden" name="code" value={code} />
       <input type="hidden" name="to" value="cancelled" />
-      {warning && <p className="text-sm text-gray-600">{warning}</p>}
-      <input name="reason" placeholder="Alasan pembatalan (opsional)" className="w-full rounded border p-2" />
-      <button className="w-full rounded bg-red-600 p-3 font-medium text-white">Batalkan pesanan</button>
+
+      {warning && (
+        <p className="text-sm text-[#716c63]">{warning}</p>
+      )}
+
+      <input
+        name="reason"
+        placeholder="Alasan pembatalan (opsional)"
+        className="w-full border border-[#dedbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#987653]"
+      />
+
+      <button className="w-full border border-red-200 px-4 py-3 text-sm font-medium text-red-700 transition hover:bg-red-50">
+        Batalkan pesanan
+      </button>
     </form>
   );
 }
+
+const panel = "border border-[#dedbd3] bg-[#fbfaf7] p-5";
+const muted = "text-[#716c63]";
 
 async function OrderDetailView({
   params,
@@ -48,8 +72,10 @@ async function OrderDetailView({
   searchParams: Promise<{ err?: string }>;
 }) {
   await requireAdmin();
+
   const { code } = await params;
   const { err } = await searchParams;
+
   if (!/^SC-[A-Z2-9]{6}$/.test(code)) notFound();
 
   const r = await pool.query(
@@ -65,6 +91,7 @@ async function OrderDetailView({
       WHERE o.order_code = $1`,
     [code]
   );
+
   const o = r.rows[0];
   if (!o) notFound();
 
@@ -101,10 +128,14 @@ async function OrderDetailView({
     await setVerification(code, a.id, true);
     redirect("/admin");
   }
+
   async function reject(formData: FormData) {
     "use server";
     const a = await requireAdmin();
-    const reason = String(formData.get("reason") ?? "").trim() || "Bukti bayar tidak sesuai";
+    const reason =
+      String(formData.get("reason") ?? "").trim() ||
+      "Bukti bayar tidak sesuai";
+
     await setVerification(code, a.id, false, reason);
     redirect("/admin");
   }
@@ -112,188 +143,351 @@ async function OrderDetailView({
   const s: string = o.status;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <Link href="/admin/pesanan" className="text-sm text-gray-500">← Semua pesanan</Link>
-        <h1 className="text-2xl font-semibold">{o.order_code}</h1>
-        <span className="mt-1 inline-block rounded border px-3 py-1 text-sm">
-          {statusLabel(s, proofRejected)}
-        </span>
-      </div>
+    <div className="space-y-7">
+      <header>
+        <Link
+          href="/admin/pesanan"
+          className={`text-sm ${muted} transition hover:text-[#302d28]`}
+        >
+          ← Semua pesanan
+        </Link>
 
-      {err && <p role="alert" className="rounded border border-red-600 p-3 text-sm text-red-600">{err}</p>}
+        <p className="mb-2 mt-5 text-xs font-medium uppercase tracking-[0.18em] text-[#987653]">
+          Studio Craft / Order Detail
+        </p>
 
-      <div className="space-y-1 rounded-xl border p-4 text-sm">
-        <div>Nama & Kelas: <b>{o.customer_name}</b></div>
-        <div>HP: <b>{o.customer_phone}</b></div>
-        {o.customer_note && <div>Catatan: {o.customer_note}</div>}
-        <div>Produk: <b>{o.product_name}</b> - {o.size_label} - {o.bead_count} manik</div>
-        <div>
-          Total: <b>{rupiah(o.total_price)}</b> ({o.payment_method === "qris" ? "QRIS" : "Tunai"})
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {o.order_code}
+          </h1>
+
+          <span className="border border-[#dedbd3] bg-[#fbfaf7] px-3 py-1.5 text-sm">
+            {statusLabel(s, proofRejected)}
+          </span>
         </div>
-        {o.expires_at && s === "pending_payment" && (
-          <div>Batas bayar: {formatDateTime(new Date(o.expires_at).toISOString())}</div>
-        )}
-        {o.paid_at && <div>Dibayar: {formatDateTime(new Date(o.paid_at).toISOString())}</div>}
-        {o.reject_reason && s === "cancelled" && (
-          <div className="text-red-600">Alasan: {o.reject_reason}</div>
-        )}
-      </div>
+      </header>
 
-      <div className="space-y-2 rounded-xl border p-4">
-        <h2 className="font-semibold">Rangkaian manik</h2>
-        <ol className="flex flex-wrap gap-2">
-          {items.rows.map((i) => (
+      {err && (
+        <p
+          role="alert"
+          className="border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {err}
+        </p>
+      )}
+
+      <section className={panel}>
+        <h2 className="mb-4 font-medium">Informasi Pesanan</h2>
+
+        <div className="grid gap-4 text-sm sm:grid-cols-2">
+          <div>
+            <p className={`text-xs ${muted}`}>Nama pelanggan</p>
+            <p className="mt-1 font-medium">{o.customer_name}</p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Nomor HP</p>
+            <p className="mt-1 font-medium">{o.customer_phone}</p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Produk</p>
+            <p className="mt-1 font-medium">{o.product_name}</p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Ukuran</p>
+            <p className="mt-1 font-medium">{o.size_label}</p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Jumlah manik</p>
+            <p className="mt-1 font-medium">{o.bead_count} manik</p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Metode pembayaran</p>
+            <p className="mt-1 font-medium">
+              {o.payment_method === "qris" ? "QRIS" : "Tunai / COD"}
+            </p>
+          </div>
+
+          <div>
+            <p className={`text-xs ${muted}`}>Total pembayaran</p>
+            <p className="mt-1 text-lg font-semibold">
+              {rupiah(o.total_price)}
+            </p>
+          </div>
+
+          {o.pay_amount != null && (
+            <div>
+              <p className={`text-xs ${muted}`}>Nominal pembayaran</p>
+              <p className="mt-1 font-medium">{rupiah(o.pay_amount)}</p>
+            </div>
+          )}
+        </div>
+
+        {o.customer_note && (
+          <div className="mt-5 border-t border-[#dedbd3] pt-4">
+            <p className={`text-xs ${muted}`}>Catatan pelanggan</p>
+            <p className="mt-1 text-sm">{o.customer_note}</p>
+          </div>
+        )}
+
+        <div className="mt-5 space-y-2 border-t border-[#dedbd3] pt-4 text-sm">
+          {o.expires_at && s === "pending_payment" && (
+            <p>
+              <span className={muted}>Batas pembayaran: </span>
+              {formatDateTime(new Date(o.expires_at).toISOString())}
+            </p>
+          )}
+
+          {o.paid_at && (
+            <p>
+              <span className={muted}>Dibayar: </span>
+              {formatDateTime(new Date(o.paid_at).toISOString())}
+            </p>
+          )}
+
+          {o.reject_reason && s === "cancelled" && (
+            <p className="text-red-700">
+              Alasan pembatalan: {o.reject_reason}
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section className={panel}>
+        <h2 className="font-medium">Rangkaian Manik</h2>
+        <p className={`mt-1 text-xs ${muted}`}>
+          Susunan manik yang dipilih pelanggan.
+        </p>
+
+        <ol className="mt-5 flex flex-wrap gap-2">
+          {items.rows.map((item) => (
             <li
-              key={i.position}
-              title={i.name ?? ""}
-              className="flex h-9 min-w-9 items-center justify-center rounded-full border px-2 text-sm"
-              style={{ backgroundColor: i.color_hex ?? "#ffffff" }}
+              key={item.position}
+              title={item.name ?? ""}
+              className="flex h-10 min-w-10 items-center justify-center rounded-full border border-[#dedbd3] px-2 text-sm"
+              style={{ backgroundColor: item.color_hex ?? "#ffffff" }}
             >
-              {i.label_char ?? ""}
+              {item.label_char ?? ""}
             </li>
           ))}
         </ol>
-        <p className="text-sm text-gray-600">
-          Yang perlu disiapkan: {groups.rows.map((g) => `${g.name} x${g.qty}`).join(", ")}
-        </p>
-      </div>
+
+        <div className="mt-5 border-t border-[#dedbd3] pt-4">
+          <p className={`mb-2 text-xs ${muted}`}>
+            Bahan yang perlu disiapkan
+          </p>
+          <div className="space-y-1 text-sm">
+            {groups.rows.map((group) => (
+              <p key={group.name}>
+                {group.name} <span className={muted}>× {group.qty}</span>
+              </p>
+            ))}
+          </div>
+        </div>
+      </section>
 
       {o.payment_method === "cash" &&
-  o.pay_status === "pending" &&
-  !["cancelled", "expired"].includes(s) && (
-    <div className="space-y-3 rounded-xl border border-green-200 p-4">
-      <div>
-        <h2 className="font-semibold">Pembayaran COD</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Konfirmasi setelah pembeli memberikan uang tunai
-          dan admin memastikan pembayaran sudah diterima.
-        </p>
-      </div>
+        o.pay_status === "pending" &&
+        !["cancelled", "expired"].includes(s) && (
+          <section className={`${panel} border-[#cbd8c7]`}>
+            <h2 className="font-medium">Pembayaran COD</h2>
+            <p className={`mt-2 text-sm ${muted}`}>
+              Konfirmasi setelah pembeli memberikan uang tunai dan admin
+              memastikan pembayaran sudah diterima.
+            </p>
 
-      <form action={confirmCashPayment}>
-        <input
-          type="hidden"
-          name="code"
-          value={o.order_code}
-        />
-        <button className="w-full rounded-lg bg-green-600 p-3 font-medium text-white hover:bg-green-700">
-          Konfirmasi pembayaran diterima
-        </button>
-      </form>
-    </div>
-  )}
+            <form action={confirmCashPayment} className="mt-4">
+              <input type="hidden" name="code" value={o.order_code} />
+              <button className="w-full bg-[#526b50] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#40563e]">
+                Konfirmasi pembayaran diterima
+              </button>
+            </form>
+          </section>
+        )}
 
       {o.proof_url && (
-        <div className="space-y-2 rounded-xl border p-4">
-          <h2 className="font-semibold">Bukti pembayaran</h2>
+        <section className={panel}>
+          <h2 className="font-medium">Bukti Pembayaran</h2>
+          <p className={`mt-1 text-xs ${muted}`}>
+            Bukti pembayaran yang dikirim pelanggan.
+          </p>
+
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={`/admin/bukti/${o.order_code}`}
             alt={`Bukti pembayaran ${o.order_code}`}
-            className="max-w-full rounded border"
+            className="mt-4 max-h-[500px] max-w-full border border-[#dedbd3] object-contain"
           />
-        </div>
+        </section>
       )}
 
       {s === "awaiting_verification" && (
-        <div className="space-y-4">
-          <form action={approve}>
-            <button className="w-full rounded bg-green-600 p-3 font-medium text-white">Setujui pembayaran</button>
-          </form>
-          <form action={reject} className="space-y-2">
-            <input name="reason" placeholder="Alasan penolakan (opsional)" className="w-full rounded border p-2" />
-            <button className="w-full rounded bg-red-600 p-3 font-medium text-white">
-              Tolak bukti bayar (pesanan dibatalkan)
-            </button>
-          </form>
-        </div>
+        <section className={panel}>
+          <h2 className="font-medium">Verifikasi Pembayaran</h2>
+          <p className={`mt-1 text-sm ${muted}`}>
+            Periksa bukti pembayaran sebelum menyetujui atau menolak pesanan.
+          </p>
+
+          <div className="mt-5 space-y-4">
+            <form action={approve}>
+              <button className="w-full bg-[#526b50] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#40563e]">
+                Setujui pembayaran
+              </button>
+            </form>
+
+            <form action={reject} className="space-y-3">
+              <input
+                name="reason"
+                placeholder="Alasan penolakan (opsional)"
+                className="w-full border border-[#dedbd3] bg-white px-3 py-2.5 text-sm outline-none focus:border-[#987653]"
+              />
+
+              <button className="w-full border border-red-200 px-4 py-3 text-sm font-medium text-red-700 transition hover:bg-red-50">
+                Tolak bukti bayar
+              </button>
+            </form>
+          </div>
+        </section>
       )}
 
       {s === "pending_payment" && (
-  <div className="space-y-4">
-    {o.payment_method === "cash" ? (
-      <>
-        <p className="text-sm text-gray-600">
-          Pesanan menggunakan COD. Pembayaran dilakukan ketika barang diterima pembeli.
-        </p>
-        <StatusButton
-          code={o.order_code}
-          to="confirmed"
-          label="Konfirmasi pesanan COD"
-          className="bg-green-600"
-        />
-      </>
-    ) : (
-      <>
-        <p className="text-sm text-gray-600">
-          Kalau dana QRIS sudah masuk tapi pembeli belum upload bukti,
-          kamu bisa menandai lunas manual.
-        </p>
-        <StatusButton
-          code={o.order_code}
-          to="confirmed"
-          label="Tandai lunas"
-          className="bg-green-600"
+        <section className={panel}>
+          <h2 className="font-medium">Tindakan Pesanan</h2>
+
+          <div className="mt-4 space-y-4">
+            {o.payment_method === "cash" ? (
+              <>
+                <p className={`text-sm ${muted}`}>
+                  Pesanan menggunakan COD. Pembayaran dilakukan ketika barang
+                  diterima pembeli.
+                </p>
+
+                <StatusButton
+                  code={o.order_code}
+                  to="confirmed"
+                  label="Konfirmasi pesanan COD"
+                  className="bg-[#526b50] hover:bg-[#40563e]"
                 />
               </>
-        )}
+            ) : (
+              <>
+                <p className={`text-sm ${muted}`}>
+                  Kalau dana QRIS sudah masuk tetapi pembeli belum mengunggah
+                  bukti, kamu bisa menandai lunas secara manual.
+                </p>
 
-        <CancelForm code={o.order_code} />
-        </div>
+                <StatusButton
+                  code={o.order_code}
+                  to="confirmed"
+                  label="Tandai lunas"
+                  className="bg-[#526b50] hover:bg-[#40563e]"
+                />
+              </>
+            )}
+
+            <div className="border-t border-[#dedbd3] pt-4">
+              <CancelForm code={o.order_code} />
+            </div>
+          </div>
+        </section>
       )}
 
       {s === "confirmed" && (
-  <div className="space-y-4">
-    <StatusButton
-      code={o.order_code}
-      to="in_production"
-      label="Mulai produksi"
-      className="bg-black"
-    />
+        <section className={panel}>
+          <h2 className="font-medium">Tindakan Pesanan</h2>
 
-    <CancelForm
-      code={o.order_code}
-      warning={
-        o.payment_method === "cash"
-          ? "Pesanan COD ini belum dibayar. Pastikan pembatalan sudah dikonfirmasi kepada pembeli."
-          : "Pesanan ini sudah dibayar. Pastikan uangnya dikembalikan ke pembeli jika dibatalkan."
-      }
-    />
-  </div>
-)}
+          <div className="mt-4 space-y-4">
+            <StatusButton
+              code={o.order_code}
+              to="in_production"
+              label="Mulai produksi"
+              className="bg-[#302d28] hover:bg-[#51483e]"
+            />
+
+            <div className="border-t border-[#dedbd3] pt-4">
+              <CancelForm
+                code={o.order_code}
+                warning={
+                  o.payment_method === "cash"
+                    ? "Pesanan COD ini belum dibayar. Pastikan pembatalan sudah dikonfirmasi kepada pembeli."
+                    : "Pesanan ini sudah dibayar. Pastikan uangnya dikembalikan kepada pembeli jika dibatalkan."
+                }
+              />
+            </div>
+          </div>
+        </section>
+      )}
 
       {s === "in_production" && (
-        <StatusButton code={o.order_code} to="ready" label="Tandai siap diambil" className="bg-black" />
+        <section className={panel}>
+          <h2 className="font-medium">Produksi</h2>
+          <p className={`mt-1 text-sm ${muted}`}>
+            Setelah produk selesai dibuat, tandai pesanan siap diambil.
+          </p>
+
+          <div className="mt-4">
+            <StatusButton
+              code={o.order_code}
+              to="ready"
+              label="Tandai siap diambil"
+              className="bg-[#302d28] hover:bg-[#51483e]"
+            />
+          </div>
+        </section>
       )}
 
       {s === "ready" && (
-  <div className="space-y-3">
-    {o.payment_method === "cash" && (
-      <p className="text-sm text-gray-600">
-        Pastikan uang tunai sudah diterima dari pembeli sebelum menyelesaikan pesanan.
-      </p>
-    )}
+        <section className={panel}>
+          <h2 className="font-medium">Penyelesaian Pesanan</h2>
 
-    <StatusButton
-        code={o.order_code}
-        to="completed"
-        label="Tandai selesai"
-        className="bg-green-600"
-    />
-  </div>
-)}
+          {o.payment_method === "cash" && (
+            <p className={`mt-2 text-sm ${muted}`}>
+              Pastikan uang tunai sudah diterima dari pembeli sebelum
+              menyelesaikan pesanan.
+            </p>
+          )}
 
-      <div className="space-y-1 rounded-xl border p-4 text-sm">
-        <h2 className="font-semibold">Riwayat status</h2>
-        {logs.rows.map((l, i) => (
-          <div key={i}>
-            {formatDateTime(new Date(l.created_at).toISOString())}:{" "}
-            {l.from_status ? `${statusLabel(l.from_status)} → ` : ""}
-            {statusLabel(l.to_status)} ({l.full_name ?? "sistem / pembeli"})
+          <div className="mt-4">
+            <StatusButton
+              code={o.order_code}
+              to="completed"
+              label="Tandai selesai"
+              className="bg-[#526b50] hover:bg-[#40563e]"
+            />
           </div>
-        ))}
-      </div>
+        </section>
+      )}
+
+      <section className={panel}>
+        <h2 className="font-medium">Riwayat Status</h2>
+        <div className="mt-4 space-y-4">
+          {logs.rows.map((log, i) => (
+            <div
+              key={i}
+              className="border-l-2 border-[#dedbd3] pl-4"
+            >
+              <p className="text-xs text-[#987653]">
+                {formatDateTime(new Date(log.created_at).toISOString())}
+              </p>
+
+              <p className="mt-1 text-sm font-medium">
+                {log.from_status
+                  ? `${statusLabel(log.from_status)} → `
+                  : ""}
+                {statusLabel(log.to_status)}
+              </p>
+
+              <p className={`mt-1 text-xs ${muted}`}>
+                {log.full_name ?? "Sistem / pembeli"}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -306,10 +500,19 @@ export default function OrderDetail({
   searchParams: Promise<{ err?: string }>;
 }) {
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <Suspense fallback={<p>Memuat...</p>}>
-        <OrderDetailView params={params} searchParams={searchParams} />
-      </Suspense>
+    <main className="min-h-screen bg-[#f4f1eb] px-4 py-6 text-[#302d28] md:px-8 md:py-10">
+      <div className="mx-auto max-w-4xl">
+        <Suspense
+          fallback={
+            <p className="text-sm text-[#716c63]">Memuat detail pesanan...</p>
+          }
+        >
+          <OrderDetailView
+            params={params}
+            searchParams={searchParams}
+          />
+        </Suspense>
+      </div>
     </main>
   );
 }

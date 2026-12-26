@@ -1,4 +1,5 @@
 
+import Link from "next/link";
 import { pool, requireAdmin } from "../lib";
 import { updateBeadStock } from "./stock-action";
 
@@ -24,120 +25,146 @@ export default async function AdminStockPage() {
   const beads = rows as BeadStock[];
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-  <div>
-    <h1 className="text-2xl font-semibold">Manajemen Stok</h1>
-    <p className="text-sm text-gray-500">
-      Kelola persediaan manik-manik Studio Craft.
-    </p>
-  </div>
+    <main className="min-h-screen bg-[#f4f1eb] px-4 py-6 text-[#302d28] md:px-8 md:py-10">
+      <div className="mx-auto max-w-6xl space-y-8">
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-[#987653]">
+              Studio Craft / Inventory
+            </p>
+            <h1 className="text-3xl font-semibold tracking-tight">
+              Manajemen Stok
+            </h1>
+            <p className="mt-2 text-sm text-[#716c63]">
+              Pantau dan sesuaikan persediaan manik-manik.
+            </p>
+          </div>
 
-  <a
-    href="/admin"
-    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-50">
-    ← Dashboard Admin
-    </a>
-      </header>
+          <Link
+            href="/admin"
+            className="border border-[#dedbd3] bg-[#fbfaf7] px-4 py-2.5 text-sm transition hover:bg-[#eeebe4]"
+          >
+            ← Dashboard Admin
+          </Link>
+        </header>
 
-      <div className="overflow-x-auto rounded-xl border">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-left">
-            <tr>
-              <th className="p-3">Manik</th>
-              <th className="p-3">Kategori</th>
-              <th className="p-3">Stok</th>
-              <th className="p-3">Tambah / Kurangi</th>
-              <th className="p-3">Atur langsung</th>
-            </tr>
-          </thead>
+        <section className="border border-[#dedbd3] bg-[#fbfaf7]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dedbd3] px-5 py-4">
+            <div>
+              <h2 className="font-medium">Persediaan Manik</h2>
+              <p className="mt-1 text-xs text-[#716c63]">
+                {beads.length} jenis manik terdaftar
+              </p>
+            </div>
+          </div>
 
-          <tbody className="divide-y">
-            {beads.map((bead) => (
-              <tr key={bead.id}>
-                <td className="p-3 font-medium">{bead.name}</td>
-                <td className="p-3">{bead.category_name}</td>
+          {beads.length === 0 ? (
+            <p className="px-5 py-12 text-center text-sm text-[#716c63]">
+              Belum ada data manik-manik.
+            </p>
+          ) : (
+            <div className="divide-y divide-[#dedbd3]">
+              {beads.map((bead) => (
+                <article
+                  key={bead.id}
+                  className="grid gap-5 px-5 py-5 lg:grid-cols-[1fr_auto]"
+                >
+                  <div className="space-y-2">
+                    <div>
+                      <h3 className="font-medium">{bead.name}</h3>
+                      <p className="mt-1 text-sm text-[#716c63]">
+                        {bead.category_name}
+                      </p>
+                    </div>
 
-                <td className="p-3">
-                  <span
-                    className={
-                      bead.stock_qty === 0
-                        ? "font-semibold text-red-600"
-                        : bead.stock_qty <= 5
-                        ? "font-semibold text-amber-600"
-                        : "font-semibold text-green-600"
-                    }
-                  >
-                    {bead.stock_qty} pcs
-                  </span>
-                </td>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-lg font-semibold ${
+                          bead.stock_qty === 0
+                            ? "text-red-700"
+                            : bead.stock_qty <= 5
+                              ? "text-amber-700"
+                              : "text-[#526b50]"
+                        }`}
+                      >
+                        {bead.stock_qty}
+                      </span>
+                      <span className="text-sm text-[#716c63]">pcs tersedia</span>
+                    </div>
+                  </div>
 
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-2">
-                    <form action={updateBeadStock} className="flex gap-1">
-                      <input type="hidden" name="beadId" value={bead.id} />
-                      <input type="hidden" name="mode" value="add" />
-                      <input
-                        type="number"
-                        name="qty"
-                        min="1"
-                        defaultValue="1"
-                        required
-                        className="w-16 rounded border px-2 py-1"
-                      />
-                      <button className="rounded bg-green-600 px-3 py-1 text-white">
-                        +
-                      </button>
-                    </form>
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-[#716c63]">
+                        Tambah / Kurangi
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <form action={updateBeadStock} className="flex gap-1.5">
+                          <input type="hidden" name="beadId" value={bead.id} />
+                          <input type="hidden" name="mode" value="add" />
+                          <input
+                            type="number"
+                            name="qty"
+                            min="1"
+                            defaultValue="1"
+                            required
+                            aria-label={`Jumlah penambahan stok ${bead.name}`}
+                            className="w-16 border border-[#dedbd3] bg-white px-2 py-2 text-sm outline-none focus:border-[#987653]"
+                          />
+                          <button className="bg-[#526b50] px-4 py-2 text-sm text-white transition hover:bg-[#40563e]">
+                            +
+                          </button>
+                        </form>
 
-                    <form action={updateBeadStock} className="flex gap-1">
-                      <input type="hidden" name="beadId" value={bead.id} />
-                      <input type="hidden" name="mode" value="subtract" />
-                      <input
-                        type="number"
-                        name="qty"
-                        min="1"
-                        defaultValue="1"
-                        required
-                        className="w-16 rounded border px-2 py-1"
-                      />
-                      <button className="rounded bg-red-600 px-3 py-1 text-white">
-                        -
-                      </button>
+                        <form action={updateBeadStock} className="flex gap-1.5">
+                          <input type="hidden" name="beadId" value={bead.id} />
+                          <input type="hidden" name="mode" value="subtract" />
+                          <input
+                            type="number"
+                            name="qty"
+                            min="1"
+                            defaultValue="1"
+                            required
+                            aria-label={`Jumlah pengurangan stok ${bead.name}`}
+                            className="w-16 border border-[#dedbd3] bg-white px-2 py-2 text-sm outline-none focus:border-[#987653]"
+                          />
+                          <button className="border border-[#dedbd3] px-4 py-2 text-sm transition hover:bg-[#eeebe4]">
+                            −
+                          </button>
+                        </form>
+                      </div>
+                    </div>
+
+                    <form
+                      action={updateBeadStock}
+                      className="space-y-2"
+                    >
+                      <p className="text-xs font-medium text-[#716c63]">
+                        Atur jumlah langsung
+                      </p>
+                      <div className="flex gap-1.5">
+                        <input type="hidden" name="beadId" value={bead.id} />
+                        <input type="hidden" name="mode" value="set" />
+                        <input
+                          type="number"
+                          name="qty"
+                          min="0"
+                          defaultValue={bead.stock_qty}
+                          required
+                          aria-label={`Atur stok ${bead.name}`}
+                          className="w-20 border border-[#dedbd3] bg-white px-2 py-2 text-sm outline-none focus:border-[#987653]"
+                        />
+                        <button className="border border-[#dedbd3] bg-[#eeebe4] px-3 py-2 text-sm transition hover:bg-[#e3ded4]">
+                          Simpan
+                        </button>
+                      </div>
                     </form>
                   </div>
-                </td>
-
-                <td className="p-3">
-                  <form
-                    action={updateBeadStock}
-                    className="flex items-center gap-2"
-                  >
-                    <input type="hidden" name="beadId" value={bead.id} />
-                    <input type="hidden" name="mode" value="set" />
-                    <input
-                      type="number"
-                      name="qty"
-                      min="0"
-                      defaultValue={bead.stock_qty}
-                      required
-                      className="w-20 rounded border px-2 py-1"
-                    />
-                    <button className="rounded border px-3 py-1 hover:bg-gray-100">
-                      Simpan
-                    </button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {beads.length === 0 && (
-          <p className="p-6 text-center text-gray-500">
-            Belum ada data manik-manik.
-          </p>
-        )}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     </main>
   );

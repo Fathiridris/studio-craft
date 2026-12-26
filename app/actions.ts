@@ -29,7 +29,7 @@ async function explainError(e: unknown): Promise<string> {
       const r = await pool.query("SELECT name FROM beads WHERE id = $1", [id]);
       if (r.rows[0]?.name) name = r.rows[0].name;
     }
-    return `Maaf, stok ${name} tidak mencukupi. Silakan ubah rangkaianmu.`;
+    return `Maaf, stok ${name} tidak mencukupi silakan ubah rangkaianmu`;
   }
   if (msg.startsWith("BATCH_CLOSED")) return "Pre-order sedang tidak dibuka.";
   if (msg.startsWith("CAPACITY_EXCEEDED")) return "Rangkaian melebihi kapasitas ukuran yang dipilih.";
@@ -56,14 +56,14 @@ export async function createOrderAction(input: OrderInput) {
   const name = (input.customerName ?? "").trim();
   const phone = (input.customerPhone ?? "").replace(/[\s-]/g, "");
   const note = (input.customerNote ?? "").trim().slice(0, 300);
-  if (name.length < 2 || name.length > 60) return fail("Nama harus 2-60 karakter.");
-  if (!PHONE.test(phone)) return fail("Nomor WhatsApp tidak valid. Contoh: 081234567890.");
+  if (name.length < 2 || name.length > 60) return fail("Nama harus 2-60 karakter");
+  if (!PHONE.test(phone)) return fail("Nomor WhatsApp tidak valid, contoh: 081234567890");
 
   const batch = await getOpenBatch();
-  if (!batch) return fail("Pre-order belum dibuka atau sudah ditutup.");
+  if (!batch) return fail("Pre-order belum dibuka atau sudah ditutup");
 
   const customer = await getCustomer();
-  if (!customer) return fail("Silakan login terlebih dahulu untuk melanjutkan pemesanan.");
+  if (!customer) return fail("Silakan login terlebih dahulu untuk melanjutkan pemesanan");
 
   let code: string;
   try {

@@ -1,6 +1,3 @@
-// Simpan/ambil draft rangkaian builder.
-// Pakai localStorage (bukan sessionStorage) supaya draft tetap ada
-// meskipun tab browser ditutup dan dibuka lagi.
 export const BUILDER_DRAFT_KEY = "builder_draft";
 
 export type BuilderDraft = {

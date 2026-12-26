@@ -1,23 +1,3 @@
--- =====================================================================
--- Studio Craft — skema database PostgreSQL
--- Target : PostgreSQL 14 atau lebih baru (gen_random_uuid() bawaan sejak 13)
--- Jalankan: psql -U postgres -d studio_craft -f schema.sql
---
--- Kode status pesanan (kolom orders.status):
---   pending_payment      = Menunggu Pembayaran
---   awaiting_verification= Menunggu Verifikasi
---   confirmed            = Terkonfirmasi
---   in_production        = Diproduksi
---   ready                = Siap Diambil
---   completed            = Selesai
---   expired              = Kedaluwarsa
---   cancelled            = Dibatalkan
---
--- Catatan: PostgreSQL biasa tidak punya login dan penyimpanan file bawaan.
--- Login admin ditangani aplikasi (tabel admins + password_hash), dan kolom
--- image_url / proof_url / qris_image_url hanya menyimpan path atau URL file.
--- =====================================================================
-
 BEGIN;
 
 -- ---------------------------------------------------------------------
