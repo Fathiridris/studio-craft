@@ -1,4 +1,3 @@
-
 import { pool } from "./db";
 
 export async function getMaterialBuilderData() {
@@ -29,8 +28,9 @@ export async function getMaterialBuilderData() {
                v.width_mm, v.price, v.stock_qty, v.image_url
         FROM material_variants v
         JOIN materials m ON m.id = v.material_id
-        WHERE v.is_active = true AND m.is_active = true
-          AND v.price_configured = true AND v.stock_qty > 0
+        WHERE v.is_active = true
+          AND m.is_active = true
+          AND v.stock_qty > 0
         ORDER BY m.name, v.variant_name
       `),
       pool.query(`
@@ -45,8 +45,9 @@ export async function getMaterialBuilderData() {
         SELECT o.id, o.component_id, o.variant_id, o.is_default
         FROM component_options o
         JOIN material_variants v ON v.id = o.variant_id
-        WHERE o.is_active = true AND v.is_active = true
-          AND v.price_configured = true AND v.stock_qty > 0
+        WHERE o.is_active = true
+          AND v.is_active = true
+          AND v.stock_qty > 0
       `),
     ]);
 

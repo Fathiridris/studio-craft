@@ -81,3 +81,106 @@ export async function createOrderAction(input: OrderInput) {
 
   redirect(`/pesanan/${code}`);
 }
+type MaterialOrderInput = {
+  productId: string;
+  sizeId: string;
+  items: {
+    componentId: string;
+    variantId: string;
+    quantity: number;
+    lengthCm?: number | null;
+  }[];
+  customerName: string;
+  customerPhone: string;
+  customerNote: string;
+  paymentMethod: "cash" | "qris";
+};
+
+export async function createMaterialOrderAction(input: MaterialOrderInput) {
+  const items = Array.isArray(input?.items) ? input.items : [];
+
+  if (
+    !UUID.test(input?.productId ?? "") ||
+    !UUID.test(input?.sizeId ?? "") ||
+    items.length === 0 ||
+    items.length > 100 ||
+    !items.every(
+      (item) =>
+        UUID.test(item?.componentId ?? "") &&
+        UUID.test(item?.variantId ?? "") &&
+        Number.isInteger(item?.quantity) &&
+        item.quantity > 0 &&
+        (item.lengthCm == null ||
+          (typeof item.lengthCm === "number" &&
+            Number.isFinite(item.lengthCm) &&
+            item.lengthCm > 0))
+    )
+  ) {
+    return fail("Data bahan atau komponen tidak valid.");
+  }
+
+  if (input.paymentMethod !== "cash" && input.paymentMethod !== "qris") {
+    return fail("Pilih metode pembayaran.");
+  }
+
+  const name = (input.customerName ?? "").trim();
+  const phone = (input.customerPhone ?? "").replace(/[\s-]/g, "");
+  const note = (input.customerNote ?? "").trim().slice(0, 300);
+
+  if (name.length < 2 || name.length > 60) {
+    return fail("Nama harus 2-60 karakter.");
+  }
+
+  if (!PHONE.test(phone)) {
+    return fail("Nomor WhatsApp tidak valid, contoh: 081234567890");
+  }
+
+  const batch = await getOpenBatch();
+  if (!batch) return fail("Pre-order belum dibuka atau sudah ditutup.");
+
+  const customer = await getCustomer();
+  if (!customer) {
+    return fail("Silakan login terlebih dahulu untuk melanjutkan pemesanan.");
+  }
+
+  try {
+    const payload = items.map((item) => ({
+      component_id: item.componentId,
+      variant_id: item.variantId,
+      quantity: item.quantity,
+      length_cm: item.lengthCm ?? null,
+    }));
+
+    const { rows } = await pool.query(
+      `SELECT *
+       FROM create_material_order(
+         $1, $2, $3, $4, $5, $6, $7, $8::jsonb
+       )`,
+      [
+        batch.id,
+        input.productId,
+        input.sizeId,
+        name,
+        phone,
+        note || null,
+        input.paymentMethod,
+        JSON.stringify(payload),
+      ]
+    );
+
+    const code = rows[0]?.created_order_code;
+
+    if (!code) {
+      return fail("Pesanan gagal dibuat. Silakan coba lagi.");
+    }
+
+    await pool.query(
+      "UPDATE orders SET customer_id = $1 WHERE order_code = $2",
+      [customer.id, code]
+    );
+
+    redirect(`/pesanan/${code}`);
+  } catch (e) {
+    return fail(await explainError(e));
+  }
+}
