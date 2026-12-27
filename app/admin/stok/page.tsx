@@ -14,12 +14,23 @@ export default async function AdminStockPage() {
   await requireAdmin();
 
   const { rows } = await pool.query(
-    `SELECT b.id, b.name,
-            COALESCE(c.name, 'Tanpa kategori') AS category_name,
-            b.stock_qty
-     FROM beads b
-     LEFT JOIN bead_categories c ON c.id = b.category_id
-     ORDER BY c.name, b.name`
+    `SELECT
+       mv.id,
+       CONCAT(m.name, ' - ', mv.variant_name) AS name,
+       COALESCE(category.category_name, 'Tanpa kategori') AS category_name,
+       mv.stock_qty
+     FROM material_variants mv
+     JOIN materials m ON m.id = mv.material_id
+     LEFT JOIN LATERAL (
+       SELECT mc.name AS category_name
+       FROM material_category_map mcm
+       JOIN material_categories mc ON mc.id = mcm.category_id
+       WHERE mcm.material_id = m.id
+       ORDER BY mc.sort_order, mc.name
+       LIMIT 1
+     ) category ON true
+     WHERE m.inventory_mode = 'piece'
+     ORDER BY category.category_name, m.name, mv.variant_name`
   );
 
   const beads = rows as BeadStock[];
@@ -135,10 +146,7 @@ export default async function AdminStockPage() {
                       </div>
                     </div>
 
-                    <form
-                      action={updateBeadStock}
-                      className="space-y-2"
-                    >
+                    <form action={updateBeadStock} className="space-y-2">
                       <p className="text-xs font-medium text-[#716c63]">
                         Atur jumlah langsung
                       </p>

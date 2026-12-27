@@ -1,22 +1,38 @@
+
 "use client";
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createOrderAction } from "@/app/actions";
+import { createMaterialOrderAction } from "@/app/actions";
 import { rupiah } from "@/lib/format";
 import { saveBuilderDraft } from "@/lib/builder-draft";
-import type { Batch } from "@/lib/types";
+import type { Batch, ProductComponent } from "@/lib/types";
+
+type SelectedItem = {
+  componentId: string;
+  variantId: string;
+  lengthCm?: number | null;
+};
 
 type Props = {
-  batch: Batch | null; 
+  batch: Batch | null;
   productId: string;
   sizeId: string;
-  beadIds: string[];
+  items: SelectedItem[];
+  components: ProductComponent[];
   totalPrice: number;
   isLoggedIn: boolean;
 };
 
-export default function CheckoutPanel({ batch, productId, sizeId, beadIds, totalPrice, isLoggedIn }: Props) {
+export default function CheckoutPanel({
+  batch,
+  productId,
+  sizeId,
+  items,
+  components,
+  totalPrice,
+  isLoggedIn,
+}: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [showLoginWarning, setShowLoginWarning] = useState(false);
@@ -26,27 +42,74 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
   const [method, setMethod] = useState<"cash" | "qris">("qris");
   const [error, setError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
-  const [prevBeadIds, setPrevBeadIds] = useState(beadIds);
+  const [prevItems, setPrevItems] = useState(JSON.stringify(items));
   const [pending, startTransition] = useTransition();
 
-  if (prevBeadIds !== beadIds) {
-    setPrevBeadIds(beadIds);
+  const currentItems = JSON.stringify(items);
+
+  if (prevItems !== currentItems) {
+    setPrevItems(currentItems);
     setDraftSaved(false);
+  }
+
+  function saveDraft() {
+    saveBuilderDraft({ productId, sizeId, items });
+    setDraftSaved(true);
   }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+
+    const automaticItems = components
+      .filter((component) => component.selection_mode === "automatic_fixed")
+      .map((component) => {
+        const defaultOption = component.options.find(
+          (option) => option.is_default
+        );
+
+        if (!defaultOption) return null;
+
+        return {
+          componentId: component.id,
+          variantId: defaultOption.variant_id,
+          quantity: component.default_quantity,
+          lengthCm: null,
+          isAutomatic: true,
+        };
+      });
+
+    if (automaticItems.some((item) => item === null)) {
+      setError("Komposisi otomatis belum dikonfigurasi dengan benar.");
+      return;
+    }
+
+    const selectedItems = items.map((item) => {
+      const component = components.find(
+        (entry) => entry.id === item.componentId
+      );
+
+      return {
+        ...item,
+        quantity: 1,
+        isAutomatic: component?.selection_mode !== "customer_choice",
+      };
+    });
+
     startTransition(async () => {
-      const res = await createOrderAction({
+      const res = await createMaterialOrderAction({
         productId,
         sizeId,
-        beadIds,
+        items: [
+          ...selectedItems,
+          ...automaticItems.filter((item) => item !== null),
+        ],
         customerName: name,
         customerPhone: phone,
         customerNote: note,
         paymentMethod: method,
-      }); 
+      });
+
       if (res) setError(res.message);
     });
   }
@@ -56,22 +119,14 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
       setShowLoginWarning(true);
       return;
     }
+
     setOpen(true);
   }
 
-  function handleSaveDraft() {
-    saveBuilderDraft({ productId, sizeId, beadIds });
-    setDraftSaved(true);
-  }
-
   function handleLoginNow() {
-    saveBuilderDraft({ productId, sizeId, beadIds });
+    saveDraft();
     setShowLoginWarning(false);
     router.push("/masuk?from=/builder");
-  }
-
-  function handleCloseWarning() {
-    setShowLoginWarning(false);
   }
 
   const field = "w-full border border-foreground px-3 py-2";
@@ -81,38 +136,54 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
       {showLoginWarning && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-background border border-foreground p-6 max-w-md w-full text-center">
-            <h2 className="text-xl font-bold mb-4">Kamu harus login terlebih dahulu untuk melanjutkan pemesanan</h2>
+            <h2 className="text-xl font-bold mb-4">
+              Kamu harus login terlebih dahulu untuk melanjutkan pemesanan
+            </h2>
+
             <div className="flex gap-4 justify-center">
-              <button type="button" onClick={handleCloseWarning} className="border border-foreground px-6 py-2">
+              <button
+                type="button"
+                onClick={() => setShowLoginWarning(false)}
+                className="border border-foreground px-6 py-2"
+              >
                 Batal
               </button>
-              <button type="button" onClick={handleLoginNow} className="bg-foreground px-6 py-2 text-background">
+
+              <button
+                type="button"
+                onClick={handleLoginNow}
+                className="bg-foreground px-6 py-2 text-background"
+              >
                 Login Sekarang
               </button>
             </div>
           </div>
         </div>
       )}
+
       {!open ? (
         <>
           {!batch && (
             <p role="status" className="border border-foreground p-2 text-sm">
-              Pre-order belum dibuka atau sudah ditutup. Kamu tetap bisa menyusun gelang dan menyimpan
-              rancanganmu. Nantikan informasi pembukaan pre-order berikutnya.
+              Pre-order belum dibuka atau sudah ditutup. Kamu tetap bisa menyusun
+              rancangan dan menyimpannya. Nantikan informasi pembukaan pre-order
+              berikutnya.
             </p>
           )}
+
           <button
             type="button"
-            disabled={!batch || beadIds.length === 0}
+            disabled={!batch || items.length === 0}
             onClick={handleContinue}
             className="bg-foreground px-6 py-3 text-background disabled:opacity-40"
           >
             Lanjut Pesan
           </button>
-          {!batch && beadIds.length > 0 && (
+
+          {!batch && items.length > 0 && (
             <button
               type="button"
-              onClick={handleSaveDraft}
+              onClick={saveDraft}
               className="border border-foreground px-6 py-3"
             >
               {draftSaved ? "Rancangan Tersimpan" : "Simpan Rancangan"}
@@ -120,32 +191,67 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
           )}
         </>
       ) : (
-        <form onSubmit={submit} className="flex flex-col gap-3 border border-foreground p-4">
+        <form
+          onSubmit={submit}
+          className="flex flex-col gap-3 border border-foreground p-4"
+        >
           <h2 className="text-xl font-bold">Data Pemesan</h2>
 
           <label className="flex flex-col gap-1">
             Nama & Kelas
-            <input className={field} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={60} />
+            <input
+              className={field}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              minLength={2}
+              maxLength={60}
+            />
           </label>
 
           <label className="flex flex-col gap-1">
             Nomor WhatsApp
-            <input className={field} value={phone} onChange={(e) => setPhone(e.target.value)} required inputMode="tel" placeholder="081234567890" />
+            <input
+              className={field}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              required
+              inputMode="tel"
+              placeholder="081234567890"
+            />
           </label>
 
           <label className="flex flex-col gap-1">
             Catatan (opsional)
-            <textarea className={field} value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={300} />
+            <textarea
+              className={field}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              maxLength={300}
+            />
           </label>
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1">Cara bayar</legend>
+
             <label className="flex items-center gap-2">
-              <input type="radio" name="method" checked={method === "qris"} onChange={() => setMethod("qris")} />
+              <input
+                type="radio"
+                name="method"
+                checked={method === "qris"}
+                onChange={() => setMethod("qris")}
+              />
               QRIS (scan QR di halaman berikutnya)
             </label>
+
             <label className="flex items-center gap-2">
-              <input type="radio" name="method" checked={method === "cash"} onChange={() => setMethod("cash")} />
+              <input
+                type="radio"
+                name="method"
+                checked={method === "cash"}
+                onChange={() => setMethod("cash")}
+              />
               Tunai (bayar langsung ke penjual)
             </label>
           </fieldset>
@@ -157,10 +263,20 @@ export default function CheckoutPanel({ batch, productId, sizeId, beadIds, total
           )}
 
           <div className="flex gap-2">
-            <button type="submit" disabled={pending} className="flex-1 bg-foreground px-6 py-3 text-background disabled:opacity-40">
+            <button
+              type="submit"
+              disabled={pending}
+              className="flex-1 bg-foreground px-6 py-3 text-background disabled:opacity-40"
+            >
               {pending ? "Memproses..." : `Buat Pesanan (${rupiah(totalPrice)})`}
             </button>
-            <button type="button" onClick={() => setOpen(false)} disabled={pending} className="border border-foreground px-4 py-3">
+
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              disabled={pending}
+              className="border border-foreground px-4 py-3"
+            >
               Batal
             </button>
           </div>

@@ -3,7 +3,7 @@ export type SizeOption = {
   id: string;
   label: string;
   lengthMm: number | null;
-  maxBeads: number | null;
+  maxItems: number | null;
   priceAdjustment: number;
 };
 
@@ -14,24 +14,6 @@ export type ProductType = {
   layout: "circle" | "vertical_loop";
   basePrice: number;
   sizes: SizeOption[];
-};
-
-export type Category = {
-  id: string;
-  name: string;
-  slug: string;
-};
-
-export type Bead = {
-  id: string;
-  categoryId: string;
-  name: string;
-  labelChar: string | null;
-  colorHex: string | null;
-  imageUrl: string | null;
-  price: number;
-  widthMm: number;
-  stockQty: number;
 };
 
 export type Material = {
@@ -89,8 +71,6 @@ export type Batch = {
 
 export type BuilderData = {
   products: ProductType[];
-  categories: Category[];
-  beads: Bead[];
   batch: Batch | null;
   materialCategories: MaterialCategory[];
   materials: Material[];
@@ -103,7 +83,7 @@ export type OrderDetail = {
   status: string;
   paymentMethod: "cash" | "qris";
   totalPrice: number;
-  beadCount: number;
+  productQuantity: number;
   expiresAt: string | null;
   createdAt: string;
   batchName: string;
@@ -113,9 +93,11 @@ export type OrderDetail = {
   items: {
     position: number;
     name: string | null;
-    labelChar: string | null;
+    materialName: string | null;
+    variantName: string | null;
     colorHex: string | null;
-    unitPrice: number;
+    imageUrl: string | null;
+    widthMm: number | null;
     quantity: number;
     lengthCm: number | null;
     isAutomatic: boolean;
@@ -135,7 +117,7 @@ export type OrderSummary = {
   status: string;
   paymentMethod: "cash" | "qris";
   totalPrice: number;
-  beadCount: number;
+  productQuantity: number;
   createdAt: string;
   productName: string;
   sizeLabel: string;

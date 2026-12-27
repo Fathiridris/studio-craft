@@ -34,16 +34,35 @@ export default async function AdminKatalogPage() {
   const [categoryResult, beadResult] = await Promise.all([
     pool.query(
       `SELECT id, name
-       FROM bead_categories
+       FROM material_categories
+       WHERE is_active = true
        ORDER BY sort_order, name`
     ),
     pool.query(
-      `SELECT b.id, b.category_id, c.name AS category_name,
-              b.name, b.label_char, b.color_hex,
-              b.price, b.width_mm, b.stock_qty, b.is_active
-       FROM beads b
-       JOIN bead_categories c ON c.id = b.category_id
-       ORDER BY c.sort_order, c.name, b.name`
+      `SELECT
+         m.id,
+         COALESCE(category.category_id, '') AS category_id,
+         COALESCE(category.category_name, 'Tanpa kategori') AS category_name,
+         m.name,
+         NULL::text AS label_char,
+         mv.color_hex,
+         mv.price,
+         mv.width_mm,
+         mv.stock_qty,
+         m.is_active
+       FROM materials m
+       JOIN material_variants mv
+         ON mv.material_id = m.id
+        AND mv.variant_name = 'Default'
+       LEFT JOIN LATERAL (
+         SELECT mc.id AS category_id, mc.name AS category_name
+         FROM material_category_map mcm
+         JOIN material_categories mc ON mc.id = mcm.category_id
+         WHERE mcm.material_id = m.id
+         ORDER BY mc.sort_order, mc.name
+         LIMIT 1
+       ) category ON true
+       ORDER BY category.category_name, m.name`
     ),
   ]);
 

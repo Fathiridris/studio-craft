@@ -28,7 +28,7 @@ BEGIN
    FOR UPDATE OF mv;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'MATERIAL_VARIANT_NOT_AVAILABLE';
+    RAISE EXCEPTION 'MATERIAL_VARIANT_NOT_AVAILABLE: %', p_variant_id;
   END IF;
 
   IF v_mode = 'piece' THEN
@@ -43,7 +43,7 @@ BEGIN
        AND stock_qty >= p_quantity;
 
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'INSUFFICIENT_MATERIAL_STOCK';
+      RAISE EXCEPTION 'INSUFFICIENT_MATERIAL_STOCK: %', p_variant_id;
     END IF;
 
     INSERT INTO material_stock_movements (
@@ -164,7 +164,8 @@ BEGIN
       variant_id, order_id, quantity_change, reason
     )
     VALUES (
-      r.variant_id, p_order_id, r.qty, 'order_release'
+      r.variant_id, r.stock_unit_id, p_order_id,
+      r.length_cm, 'order_release'
     );
   END LOOP;
 

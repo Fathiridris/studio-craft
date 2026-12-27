@@ -1,3 +1,4 @@
+
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -16,13 +17,15 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   const order = await getOrderByCode(code);
   if (!order) notFound();
 
-  const waitingQris = order.paymentMethod === "qris" && order.status === "pending_payment";
-  const waitingCash = order.paymentMethod === "cash" && order.status === "pending_payment";
+  const waitingQris =
+    order.paymentMethod === "qris" && order.status === "pending_payment";
+  const waitingCash =
+    order.paymentMethod === "cash" && order.status === "pending_payment";
   const settings = waitingQris ? await getPaymentSettings() : null;
 
-  // Batas maksimal pembuatan produk: 7 hari sejak orders.created_at
-  // (bukan sejak pembayaran atau konfirmasi admin).
-  const maxProductionAt = new Date(new Date(order.createdAt).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const maxProductionAt = new Date(
+    new Date(order.createdAt).getTime() + 7 * 24 * 60 * 60 * 1000
+  ).toISOString();
 
   return (
     <div className="flex flex-col gap-6">
@@ -42,14 +45,22 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
           </p>
           {settings.qrisImageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={settings.qrisImageUrl} alt={`QRIS ${settings.merchantName}`} className="w-64 max-w-full self-center border border-foreground" />
+            <img
+              src={settings.qrisImageUrl}
+              alt={`QRIS ${settings.merchantName}`}
+              className="w-64 max-w-full self-center border border-foreground"
+            />
           ) : (
             <p className="border border-dashed border-foreground p-6 text-center text-sm">
               QRIS belum dipasang oleh penjual. Hubungi penjual untuk pembayaran.
             </p>
           )}
           {settings.instructions && <p className="text-sm">{settings.instructions}</p>}
-          {order.expiresAt && <p className="text-sm">Bayar sebelum {formatDateTime(order.expiresAt)}.</p>}
+          {order.expiresAt && (
+            <p className="text-sm">
+              Bayar sebelum {formatDateTime(order.expiresAt)}.
+            </p>
+          )}
           {order.lastRejectReason && (
             <p className="border border-foreground p-2 text-sm">
               Bukti bayar sebelumnya ditolak: {order.lastRejectReason}
@@ -67,64 +78,84 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
             <strong>{rupiah(order.totalPrice)}</strong> langsung.
           </p>
           {order.expiresAt && (
-            <p className="text-sm">Pesanan dibatalkan otomatis jika belum dibayar sebelum {formatDateTime(order.expiresAt)}.</p>
+            <p className="text-sm">
+              Pesanan dibatalkan otomatis jika belum dibayar sebelum{" "}
+              {formatDateTime(order.expiresAt)}.
+            </p>
           )}
         </section>
       )}
 
       {order.status === "awaiting_verification" && (
-        <p className="border border-foreground p-4">Bukti bayar sudah diterima. Penjual akan memverifikasinya</p>
+        <p className="border border-foreground p-4">
+          Bukti bayar sudah diterima. Penjual akan memverifikasinya
+        </p>
       )}
+
       {(order.status === "expired" || order.status === "cancelled") && (
         <p className="border border-foreground p-4">
           {order.status === "cancelled" && order.proofRejected
             ? "Bukti bayar ditolak penjual, jadi pesanan dibatalkan."
             : "Pesanan ini sudah tidak berlaku."}
-          {order.lastRejectReason && <> Alasan: {order.lastRejectReason}.</>} Silakan buat pesanan baru jika masih ingin memesan.
+          {order.lastRejectReason && <> Alasan: {order.lastRejectReason}.</>}{" "}
+          Silakan buat pesanan baru jika masih ingin memesan.
         </p>
       )}
 
       <section className="flex flex-col gap-2">
         <h2 className="text-xl font-bold">Rincian</h2>
         <p>
-          {order.productName} - {order.sizeLabel} - {order.beadCount} manik
+          {order.productName} - {order.sizeLabel} - {order.productQuantity} produk
         </p>
         <p className="border border-foreground p-2 text-sm">
-          Produk membutuhkan waktu maksimal 7 hari untuk dibuat
+          Produk membutuhkan waktu maksimal 7 hari untuk dibuat.
           <br />
           Batas waktu pembuatan (dibuat + 7 hari): {formatDate(maxProductionAt)}.
         </p>
         <p>
-          Total: <strong>{rupiah(order.totalPrice)}</strong> ({order.paymentMethod === "qris" ? "QRIS" : "Tunai"})
+          Total: <strong>{rupiah(order.totalPrice)}</strong> (
+          {order.paymentMethod === "qris" ? "QRIS" : "Tunai"})
         </p>
-        <ol className="mt-2 flex flex-wrap gap-2">
-          {order.items.map((i) => (
+
+        <ol className="mt-2 flex flex-col gap-2">
+          {order.items.map((item) => (
             <li
-              key={i.position}
-              className="flex items-center gap-2 border border-foreground p-2 text-sm"
-              title={i.name ?? ""}
+              key={item.position}
+              className="flex items-center gap-3 border border-foreground p-3 text-sm"
             >
-              {i.labelChar ? (
-                <span
-                  className="flex h-8 w-8 items-center justify-center rounded-full border border-foreground"
-                  style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
-                >
-                  {i.labelChar}
-                </span>
+              {item.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.imageUrl}
+                  alt={item.name ?? "Material"}
+                  className="h-12 w-12 rounded border border-foreground object-cover"
+                />
               ) : (
                 <span
-                  className="h-8 w-8 rounded-full border border-foreground"
-                  style={{ backgroundColor: i.colorHex ?? "#ffffff" }}
+                  className="h-10 w-10 shrink-0 rounded-full border border-foreground"
+                  style={{ backgroundColor: item.colorHex ?? "#ffffff" }}
                 />
               )}
 
-              <span>
-                <strong>{i.name ?? "Material"}</strong>
+              <span className="min-w-0">
+                <strong>{item.name ?? "Material"}</strong>
+                {item.materialName && (
+                  <>
+                    <br />
+                    {item.materialName}
+                  </>
+                )}
+                {item.variantName && item.variantName !== item.name && (
+                  <>
+                    <br />
+                    Varian: {item.variantName}
+                  </>
+                )}
                 <br />
-                {i.lengthCm !== null
-                  ? `${i.lengthCm} cm`
-                  : `Jumlah: ${i.quantity}`}
-                {i.isAutomatic && " · Otomatis"}
+                {item.lengthCm !== null
+                  ? `${item.lengthCm} cm`
+                  : `Jumlah per produk: ${item.quantity}`}
+                {item.isAutomatic && " · Otomatis"}
               </span>
             </li>
           ))}
@@ -138,7 +169,11 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   );
 }
 
-export default function OrderPage({ params }: { params: Promise<{ code: string }> }) {
+export default function OrderPage({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}) {
   return (
     <main className="mx-auto max-w-2xl p-4 md:p-8">
       <Suspense fallback={<p>Memuat...</p>}>

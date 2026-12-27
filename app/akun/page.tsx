@@ -62,7 +62,7 @@ async function AccountView() {
               </span>
             </div>
             <p>
-              {o.productName} - {o.sizeLabel} - {o.beadCount} manik
+              {o.productName} - {o.sizeLabel} - {o.productQuantity} produk
             </p>
             <p>
               {rupiah(o.totalPrice)} ({o.paymentMethod === "qris" ? "QRIS" : "Tunai"}) - {formatDateTime(o.createdAt)}

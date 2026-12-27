@@ -44,9 +44,7 @@ function CancelForm({
       <input type="hidden" name="code" value={code} />
       <input type="hidden" name="to" value="cancelled" />
 
-      {warning && (
-        <p className="text-sm text-[#716c63]">{warning}</p>
-      )}
+      {warning && <p className="text-sm text-[#716c63]">{warning}</p>}
 
       <input
         name="reason"
@@ -79,16 +77,28 @@ async function OrderDetailView({
   if (!/^SC-[A-Z2-9]{6}$/.test(code)) notFound();
 
   const r = await pool.query(
-    `SELECT o.*, pt.name AS product_name, so.label AS size_label, pb.name AS batch_name,
-            p.amount AS pay_amount, p.method, p.proof_url, p.status AS pay_status, p.reject_reason
-       FROM orders o
-       JOIN product_types pt ON pt.id = o.product_type_id
-       JOIN size_options so ON so.id = o.size_option_id
-       JOIN preorder_batches pb ON pb.id = o.batch_id
-       LEFT JOIN LATERAL (
-         SELECT * FROM payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1
-       ) p ON true
-      WHERE o.order_code = $1`,
+    `SELECT
+       o.*,
+       pt.name AS product_name,
+       so.label AS size_label,
+       pb.name AS batch_name,
+       p.amount AS pay_amount,
+       p.method,
+       p.proof_url,
+       p.status AS pay_status,
+       p.reject_reason
+     FROM orders o
+     JOIN product_types pt ON pt.id = o.product_type_id
+     JOIN size_options so ON so.id = o.size_option_id
+     JOIN preorder_batches pb ON pb.id = o.batch_id
+     LEFT JOIN LATERAL (
+       SELECT *
+       FROM payments
+       WHERE order_id = o.id
+       ORDER BY created_at DESC
+       LIMIT 1
+     ) p ON true
+     WHERE o.order_code = $1`,
     [code]
   );
 
@@ -97,25 +107,63 @@ async function OrderDetailView({
 
   const [items, groups, logs, rej] = await Promise.all([
     pool.query(
-      `SELECT oi.position, b.name, b.label_char, b.color_hex
-         FROM order_items oi LEFT JOIN beads b ON b.id = oi.bead_id
-        WHERE oi.order_id = $1 ORDER BY oi.position`,
+      `SELECT
+         oi.position,
+         COALESCE(oi.snapshot_name, mv.variant_name) AS name,
+         COALESCE(oi.snapshot_material, m.name) AS material_name,
+         COALESCE(oi.snapshot_variant, mv.variant_name) AS variant_name,
+         COALESCE(oi.snapshot_color_hex, mv.color_hex) AS color_hex,
+         COALESCE(oi.snapshot_image_url, mv.image_url) AS image_url,
+         oi.quantity,
+         oi.length_cm,
+         oi.is_automatic,
+         oi.custom_upload_id
+       FROM order_items oi
+       LEFT JOIN material_variants mv
+         ON mv.id = oi.material_variant_id
+       LEFT JOIN materials m
+         ON m.id = mv.material_id
+       WHERE oi.order_id = $1
+       ORDER BY oi.position`,
       [o.id]
     ),
     pool.query(
-      `SELECT b.name, count(*)::int AS qty
-         FROM order_items oi JOIN beads b ON b.id = oi.bead_id
-        WHERE oi.order_id = $1 GROUP BY b.name ORDER BY b.name`,
+      `SELECT
+         COALESCE(oi.snapshot_material, m.name, oi.snapshot_name, 'Custom upload') AS material_name,
+         COALESCE(oi.snapshot_variant, mv.variant_name, 'Custom') AS variant_name,
+         SUM(oi.quantity * $2)::integer AS quantity_needed,
+         SUM(COALESCE(oi.length_cm, 0) * oi.quantity * $2) AS length_needed
+       FROM order_items oi
+       LEFT JOIN material_variants mv
+         ON mv.id = oi.material_variant_id
+       LEFT JOIN materials m
+         ON m.id = mv.material_id
+       WHERE oi.order_id = $1
+       GROUP BY
+         COALESCE(oi.snapshot_material, m.name, oi.snapshot_name, 'Custom upload'),
+         COALESCE(oi.snapshot_variant, mv.variant_name, 'Custom')
+       ORDER BY material_name, variant_name`,
+      [o.id, o.product_quantity]
+    ),
+    pool.query(
+      `SELECT
+         l.from_status,
+         l.to_status,
+         l.created_at,
+         a.full_name
+       FROM order_status_logs l
+       LEFT JOIN admins a ON a.id = l.changed_by
+       WHERE l.order_id = $1
+       ORDER BY l.created_at`,
       [o.id]
     ),
     pool.query(
-      `SELECT l.from_status, l.to_status, l.created_at, a.full_name
-         FROM order_status_logs l LEFT JOIN admins a ON a.id = l.changed_by
-        WHERE l.order_id = $1 ORDER BY l.created_at`,
-      [o.id]
-    ),
-    pool.query(
-      `SELECT 1 FROM payments WHERE order_id = $1 AND status = 'rejected' AND proof_url IS NOT NULL LIMIT 1`,
+      `SELECT 1
+       FROM payments
+       WHERE order_id = $1
+         AND status = 'rejected'
+         AND proof_url IS NOT NULL
+       LIMIT 1`,
       [o.id]
     ),
   ]);
@@ -201,8 +249,8 @@ async function OrderDetailView({
           </div>
 
           <div>
-            <p className={`text-xs ${muted}`}>Jumlah manik</p>
-            <p className="mt-1 font-medium">{o.bead_count} manik</p>
+            <p className={`text-xs ${muted}`}>Jumlah produk</p>
+            <p className="mt-1 font-medium">{o.product_quantity} produk</p>
           </div>
 
           <div>
@@ -258,33 +306,70 @@ async function OrderDetailView({
       </section>
 
       <section className={panel}>
-        <h2 className="font-medium">Rangkaian Manik</h2>
+        <h2 className="font-medium">Komposisi Produk</h2>
         <p className={`mt-1 text-xs ${muted}`}>
-          Susunan manik yang dipilih pelanggan.
+          Material dan varian yang dipilih untuk setiap produk.
         </p>
 
-        <ol className="mt-5 flex flex-wrap gap-2">
+        <div className="mt-5 space-y-3">
           {items.rows.map((item) => (
-            <li
+            <div
               key={item.position}
-              title={item.name ?? ""}
-              className="flex h-10 min-w-10 items-center justify-center rounded-full border border-[#dedbd3] px-2 text-sm"
-              style={{ backgroundColor: item.color_hex ?? "#ffffff" }}
+              className="flex items-center gap-3 border border-[#dedbd3] p-3"
             >
-              {item.label_char ?? ""}
-            </li>
+              {item.image_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={item.image_url}
+                  alt={item.name ?? "Material"}
+                  className="h-12 w-12 shrink-0 border border-[#dedbd3] object-cover"
+                />
+              ) : (
+                <span
+                  className="h-10 w-10 shrink-0 rounded-full border border-[#dedbd3]"
+                  style={{ backgroundColor: item.color_hex ?? "#ffffff" }}
+                />
+              )}
+
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{item.name ?? "Material"}</p>
+                {item.material_name && (
+                  <p className={muted}>{item.material_name}</p>
+                )}
+                {item.variant_name && (
+                  <p className={muted}>Varian: {item.variant_name}</p>
+                )}
+                <p className={muted}>
+                  {item.length_cm !== null
+                    ? `${item.length_cm} cm per produk`
+                    : `${item.quantity} pcs per produk`}
+                </p>
+                {item.is_automatic && (
+                  <p className="text-xs text-[#987653]">Komponen otomatis</p>
+                )}
+                {item.custom_upload_id && (
+                  <p className="text-xs text-[#987653]">Custom upload</p>
+                )}
+              </div>
+            </div>
           ))}
-        </ol>
+        </div>
 
         <div className="mt-5 border-t border-[#dedbd3] pt-4">
           <p className={`mb-2 text-xs ${muted}`}>
-            Bahan yang perlu disiapkan
+            Total bahan yang perlu disiapkan untuk {o.product_quantity} produk
           </p>
-          <div className="space-y-1 text-sm">
+          <div className="space-y-2 text-sm">
             {groups.rows.map((group) => (
-              <p key={group.name}>
-                {group.name} <span className={muted}>× {group.qty}</span>
-              </p>
+              <div key={`${group.material_name}-${group.variant_name}`}>
+                <p className="font-medium">{group.material_name}</p>
+                <p className={muted}>
+                  {group.variant_name} ·{" "}
+                  {Number(group.length_needed) > 0
+                    ? `${Number(group.length_needed)} cm`
+                    : `${group.quantity_needed} pcs`}
+                </p>
+              </div>
             ))}
           </div>
         </div>
@@ -466,10 +551,7 @@ async function OrderDetailView({
         <h2 className="font-medium">Riwayat Status</h2>
         <div className="mt-4 space-y-4">
           {logs.rows.map((log, i) => (
-            <div
-              key={i}
-              className="border-l-2 border-[#dedbd3] pl-4"
-            >
+            <div key={i} className="border-l-2 border-[#dedbd3] pl-4">
               <p className="text-xs text-[#987653]">
                 {formatDateTime(new Date(log.created_at).toISOString())}
               </p>
@@ -507,10 +589,7 @@ export default function OrderDetail({
             <p className="text-sm text-[#716c63]">Memuat detail pesanan...</p>
           }
         >
-          <OrderDetailView
-            params={params}
-            searchParams={searchParams}
-          />
+          <OrderDetailView params={params} searchParams={searchParams} />
         </Suspense>
       </div>
     </main>

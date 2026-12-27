@@ -2,94 +2,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Bead, BuilderData, SizeOption } from "@/lib/types";
-import { loadBuilderDraft } from "@/lib/builder-draft";
+import type {
+  BuilderData,
+  MaterialVariant,
+  ProductComponent,
+} from "@/lib/types";
+import {
+  loadBuilderDraft,
+  saveBuilderDraft,
+} from "@/lib/builder-draft";
 import CheckoutPanel from "./CheckoutPanel";
 
-const rupiah = (n: number) => "Rp " + new Intl.NumberFormat("id-ID").format(n);
+const rupiah = (value: number) =>
+  "Rp " + new Intl.NumberFormat("id-ID").format(value);
 
-type AddResult = "ok" | "stock" | "capacity";
-
-function canAdd(
-  currentIds: string[],
-  bead: Bead,
-  size: SizeOption,
-  beadMap: Map<string, Bead>
-): AddResult {
-  const used = currentIds.filter((id) => id === bead.id).length;
-
-  if (used >= bead.stockQty) return "stock";
-  if (size.maxBeads != null && currentIds.length >= size.maxBeads) return "capacity";
-
-  if (size.lengthMm != null) {
-    const width = currentIds.reduce(
-      (sum, id) => sum + (beadMap.get(id)?.widthMm ?? 0),
-      0
-    );
-
-    if (width + bead.widthMm > size.lengthMm) return "capacity";
-  }
-
-  return "ok";
-}
-
-function makePath(rx: number, ry: number, cx: number, cy: number) {
-  const steps = 720;
-  const points: { x: number; y: number; len: number }[] = [];
-  let len = 0;
-
-  for (let i = 0; i <= steps; i++) {
-    const angle = -Math.PI / 2 + (i / steps) * Math.PI * 2;
-    const x = cx + rx * Math.cos(angle);
-    const y = cy + ry * Math.sin(angle);
-
-    if (i > 0) {
-      len += Math.hypot(x - points[i - 1].x, y - points[i - 1].y);
-    }
-
-    points.push({ x, y, len });
-  }
-
-  function at(distance: number) {
-    const target = Math.min(Math.max(distance, 0), len);
-
-    for (let i = 1; i < points.length; i++) {
-      if (points[i].len >= target) {
-        const start = points[i - 1];
-        const end = points[i];
-        const t =
-          end.len === start.len
-            ? 0
-            : (target - start.len) / (end.len - start.len);
-
-        return {
-          x: start.x + (end.x - start.x) * t,
-          y: start.y + (end.y - start.y) * t,
-        };
-      }
-    }
-
-    return {
-      x: points[points.length - 1].x,
-      y: points[points.length - 1].y,
-    };
-  }
-
-  return { total: len, at };
-}
-
-function textColor(hex: string | null) {
-  if (!hex) return "#000000";
-
-  const color = hex.replace("#", "");
-  const r = parseInt(color.slice(0, 2), 16);
-  const g = parseInt(color.slice(2, 4), 16);
-  const b = parseInt(color.slice(4, 6), 16);
-
-  return (r * 299 + g * 587 + b * 114) / 1000 > 150
-    ? "#000000"
-    : "#ffffff";
-}
+const EXTRA_PRICE = 700;
 
 const buttonStyle = (active = false) =>
   `border px-4 py-2 text-sm transition-colors ${
@@ -100,6 +27,25 @@ const buttonStyle = (active = false) =>
 
 const sectionStyle = "border border-[#dedbd3] bg-[#fbfaf7] p-5 sm:p-6";
 
+type SelectedItem = {
+  componentId: string;
+  variantId: string;
+  lengthCm?: number | null;
+};
+
+function textColor(hex: string | null) {
+  if (!hex) return "#302d28";
+
+  const color = hex.replace("#", "");
+  const r = parseInt(color.slice(0, 2), 16);
+  const g = parseInt(color.slice(2, 4), 16);
+  const b = parseInt(color.slice(4, 6), 16);
+
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150
+    ? "#302d28"
+    : "#ffffff";
+}
+
 export default function Builder({
   data,
   isLoggedIn,
@@ -107,26 +53,41 @@ export default function Builder({
   data: BuilderData;
   isLoggedIn: boolean;
 }) {
-  const { products, categories, beads } = data;
-
-  const beadMap = useMemo(
-    () => new Map(beads.map((bead) => [bead.id, bead])),
-    [beads]
-  );
-
-  const maxBeadWidth = useMemo(
-    () => (beads.length ? Math.max(...beads.map((bead) => bead.widthMm)) : 8),
-    [beads]
-  );
+  const {
+    products,
+    materialCategories,
+    materialVariants,
+    components,
+  } = data;
 
   const [productId, setProductId] = useState(products[0]?.id ?? "");
   const [sizeIds, setSizeIds] = useState<Record<string, string>>({});
-  const [designs, setDesigns] = useState<Record<string, string[]>>({});
+  const [designs, setDesigns] = useState<Record<string, SelectedItem[]>>({});
   const [category, setCategory] = useState("all");
-  const [nameInput, setNameInput] = useState("");
   const [notice, setNotice] = useState("");
   const [draftLoaded, setDraftLoaded] = useState(false);
 
+  const variantMap = useMemo(
+    () => new Map(materialVariants.map((variant) => [variant.id, variant])),
+    [materialVariants]
+  );
+
+  const product = products.find((item) => item.id === productId);
+
+  const productComponents = useMemo(
+    () => components.filter((item) => item.product_type_id === productId),
+    [components, productId]
+  );
+
+  const visibleComponents = productComponents.filter(
+    (item) => item.selection_mode !== "automatic_fixed"
+  );
+
+  const design = designs[productId] ?? [];
+
+  const size =
+    product?.sizes.find((item) => item.id === sizeIds[productId]) ??
+    product?.sizes[0];
 
   useEffect(() => {
     if (draftLoaded) return;
@@ -135,15 +96,38 @@ export default function Builder({
       const draft = loadBuilderDraft();
 
       if (draft) {
-        const { productId: draftProductId, sizeId, beadIds } = draft;
-        const selectedProduct = products.find((p) => p.id === draftProductId);
-        const sizeExists = selectedProduct?.sizes.some((s) => s.id === sizeId);
-        const beadsExist = beadIds.every((id) => beadMap.has(id));
+        const selectedProduct = products.find(
+          (item) => item.id === draft.productId
+        );
 
-        if (selectedProduct && sizeExists && beadsExist) {
-          setProductId(draftProductId);
-          setSizeIds((prev) => ({ ...prev, [draftProductId]: sizeId }));
-          setDesigns((prev) => ({ ...prev, [draftProductId]: beadIds }));
+        const validSize = selectedProduct?.sizes.some(
+          (item) => item.id === draft.sizeId
+        );
+
+        const validItems = draft.items.every((item) => {
+          const component = components.find(
+            (entry) =>
+              entry.id === item.componentId &&
+              entry.product_type_id === draft.productId
+          );
+
+          return Boolean(
+            component?.options.some(
+              (option) => option.variant_id === item.variantId
+            )
+          );
+        });
+
+        if (selectedProduct && validSize && validItems) {
+          setProductId(draft.productId);
+          setSizeIds((prev) => ({
+            ...prev,
+            [draft.productId]: draft.sizeId,
+          }));
+          setDesigns((prev) => ({
+            ...prev,
+            [draft.productId]: draft.items,
+          }));
           setNotice("Rangkaian sebelumnya berhasil dipulihkan");
         }
       }
@@ -152,171 +136,153 @@ export default function Builder({
     }, 0);
 
     return () => clearTimeout(timer);
-  }, [products, beadMap, draftLoaded]);
+  }, [products, components, draftLoaded]);
 
-  const product = products.find((p) => p.id === productId);
+  useEffect(() => {
+    if (!draftLoaded || !product || !size) return;
+
+    saveBuilderDraft({
+      productId: product.id,
+      sizeId: size.id,
+      items: design,
+    });
+  }, [draftLoaded, product, size, design]);
 
   if (!product) return <p>Belum ada produk</p>;
-
-  const size =
-    product.sizes.find((s) => s.id === sizeIds[product.id]) ??
-    product.sizes[0];
-
   if (!size) return <p>Produk ini belum punya pilihan ukuran</p>;
 
-  const design = designs[product.id] ?? [];
+  const activeProductId = product.id;
 
-  const setDesign = (ids: string[]) =>
-    setDesigns((prev) => ({ ...prev, [product.id]: ids }));
+  function getSelectedCount(componentId: string) {
+    return design.filter((item) => item.componentId === componentId).length;
+  }
 
-  function add(bead: Bead) {
-    const result = canAdd(design, bead, size, beadMap);
+  function getComponentVariants(component: ProductComponent) {
+    return component.options
+      .map((option) => variantMap.get(option.variant_id))
+      .filter((variant): variant is MaterialVariant => Boolean(variant));
+  }
 
-    if (result !== "ok") {
-      setNotice(
-        result === "stock"
-          ? `${bead.name} sudah habis untuk rangkaian ini`
-          : "Rangkaian sudah penuh untuk ukuran ini"
+
+  function addVariant(component: ProductComponent, variant: MaterialVariant) {
+    const currentCount = getSelectedCount(component.id);
+    const baseCount = component.default_quantity;
+    const maxCount = baseCount + 5;
+
+    if (currentCount >= maxCount) {
+      setNotice(`Maksimal 5 item tambahan untuk ${component.name}`);
+      return;
+    }
+
+    const usedCount = design.filter(
+      (item) => item.variantId === variant.id
+    ).length;
+
+    if (usedCount >= variant.stock_qty) {
+      setNotice(`Stok ${variant.variant_name} tidak mencukupi`);
+      return;
+    }
+
+    if (currentCount >= baseCount) {
+      const confirmed = window.confirm(
+        `Tambahkan ${variant.variant_name} sebagai item tambahan?\n\nBiaya tambahan: ${rupiah(EXTRA_PRICE)}`
       );
-      return;
+
+      if (!confirmed) return;
     }
 
-    setNotice("");
-    setDesign([...design, bead.id]);
-  }
+    setDesigns((prev) => ({
+      ...prev,
+      [activeProductId]: [
+        ...(prev[activeProductId] ?? []),
+        {
+          componentId: component.id,
+          variantId: variant.id,
+        },
+      ],
+    }));
 
-  function removeAt(index: number) {
-    setDesign(design.filter((_, i) => i !== index));
-    setNotice("");
-  }
-
-  function undo() {
-    setDesign(design.slice(0, -1));
-    setNotice("");
-  }
-
-  function reset() {
-    setDesign([]);
     setNotice("");
   }
+  function removeItem(index: number) {
+    setDesigns((prev) => ({
+      ...prev,
+      [activeProductId]: (prev[activeProductId] ?? []).filter(
+        (_, itemIndex) => itemIndex !== index
+      ),
+    }));
 
-  function changeSize(next: SizeOption) {
-    if (!product) return;
-
-    setSizeIds((prev) => ({ ...prev, [product.id]: next.id }));
-
-    let kept: string[] = [];
-
-    for (const id of design) {
-      const bead = beadMap.get(id);
-      if (!bead) continue;
-      if (canAdd(kept, bead, next, beadMap) !== "ok") break;
-
-      kept = [...kept, id];
-    }
-
-    setNotice(
-      kept.length < design.length
-        ? `Ukuran lebih kecil: ${design.length - kept.length} manik dilepas`
-        : ""
-    );
-
-    setDesign(kept);
+    setNotice("");
   }
 
-  function buildName() {
-    const letters = nameInput.toUpperCase().replace(/[^A-Z]/g, "");
+  function resetDesign() {
+    const confirmed = window.confirm("Hapus semua pilihan material?");
 
-    if (!letters) {
-      setNotice("Masukkan nama dengan huruf A-Z");
-      return;
-    }
+    if (!confirmed) return;
 
-    const letterBeads = new Map(
-      beads
-        .filter((bead) => bead.labelChar)
-        .map((bead) => [bead.labelChar as string, bead])
-    );
+    setDesigns((prev) => ({
+      ...prev,
+      [activeProductId]: [],
+    }));
 
-    let built = [...design];
-    let skipped = 0;
-
-    for (const letter of letters) {
-      const bead = letterBeads.get(letter);
-
-      if (!bead || canAdd(built, bead, size, beadMap) !== "ok") {
-        skipped++;
-        continue;
-      }
-
-      built = [...built, bead.id];
-    }
-
-    setDesign(built);
-
-    setNotice(
-      skipped
-        ? `${skipped} huruf tidak bisa ditambahkan karena stok atau kapasitas`
-        : "Huruf berhasil ditambahkan"
-    );
+    setNotice("");
   }
 
-  const usedCount = new Map<string, number>();
-
-  design.forEach((id) => {
-    usedCount.set(id, (usedCount.get(id) ?? 0) + 1);
-  });
-
-  const totalWidth = design.reduce(
-    (sum, id) => sum + (beadMap.get(id)?.widthMm ?? 0),
+  const extraCount = productComponents.reduce(
+    (total, component) =>
+      total +
+      Math.max(0, getSelectedCount(component.id) - component.default_quantity),
     0
   );
 
-  const beadsTotal = design.reduce(
-    (sum, id) => sum + (beadMap.get(id)?.price ?? 0),
-    0
+  const totalPrice =
+    product.basePrice + size.priceAdjustment + extraCount * EXTRA_PRICE;
+
+  const selectedVariants = design
+    .map((item, index) => {
+      const variant = variantMap.get(item.variantId);
+      const component = productComponents.find(
+        (entry) => entry.id === item.componentId
+      );
+
+      if (!variant || !component) return null;
+
+      return {
+        ...item,
+        index,
+        variant,
+        component,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+  const selectedCategory = materialCategories.find(
+    (item) => item.id === category
   );
 
-  const totalPrice = product.basePrice + size.priceAdjustment + beadsTotal;
-
-  const capacityText =
-    size.lengthMm != null
-      ? `${(totalWidth / 10).toFixed(1)} / ${size.lengthMm / 10} cm`
-      : `${design.length} / ${size.maxBeads ?? 0} manik`;
-
-  const isOval = product.layout === "vertical_loop";
-  const path = makePath(isOval ? 70 : 140, 140, 200, isOval ? 230 : 200);
-
-  const MAX_PX_PER_MM = 6;
-  const capacityMm = size.lengthMm ?? (size.maxBeads ?? 10) * maxBeadWidth;
-  const rawPxPerMm = path.total / capacityMm;
-  const pxPerMm = isOval
-    ? Math.min(rawPxPerMm, MAX_PX_PER_MM)
-    : rawPxPerMm;
-
-  const placed = design.map((id, index) => {
-    const bead = beadMap.get(id);
-    if (!bead) return null;
-
-    const width = bead.widthMm * pxPerMm;
-    const offset = design.slice(0, index).reduce(
-      (sum, previousId) =>
-        sum + (beadMap.get(previousId)?.widthMm ?? 0) * pxPerMm,
-      0
+  const catalogVariants = visibleComponents
+    .flatMap((component) =>
+      getComponentVariants(component).map((variant) => ({
+        component,
+        variant,
+      }))
+    )
+    .filter(
+      ({ variant }) =>
+        category === "all" ||
+        variant.material_id === selectedCategory?.id ||
+        data.materials
+          .find((material) => material.id === variant.material_id)
+          ?.category_ids.includes(category)
     );
 
-    const position = path.at(offset + width / 2);
+  const requiredComponents = visibleComponents.filter(
+    (component) => component.is_required
+  );
 
-    return {
-      bead,
-      x: position.x,
-      y: position.y,
-      r: (width / 2) * 0.92,
-    };
-  });
-
-  const filtered = beads.filter(
-    (bead) => category === "all" || bead.categoryId === category
+  const incompleteComponents = requiredComponents.filter(
+    (component) =>
+      getSelectedCount(component.id) < component.default_quantity
   );
 
   return (
@@ -329,7 +295,7 @@ export default function Builder({
           Rangkai sesukamu
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#716c63]">
-          Pilih produk, tentukan ukuran, lalu susun manik sesuai keinginanmu
+          Pilih produk, tentukan ukuran, lalu pilih material sesuai keinginanmu
         </p>
       </header>
 
@@ -360,11 +326,11 @@ export default function Builder({
               <div>
                 <p className="font-medium">Pratinjau rangkaian</p>
                 <p className="mt-1 text-xs text-[#716c63]">
-                  Klik manik untuk menghapusnya
+                  Pilihan material akan ditampilkan di sini
                 </p>
               </div>
               <span className="text-xs text-[#987653]">
-                {design.length} manik
+                {design.length} item
               </span>
             </div>
 
@@ -373,83 +339,81 @@ export default function Builder({
                 viewBox="0 0 400 400"
                 className="w-full max-w-[500px]"
                 role="img"
-                aria-label="Pratinjau rangkaian manik"
+                aria-label="Pratinjau material pilihan"
               >
-                {isOval ? (
-                  <>
-                    <ellipse
-                      cx={200}
-                      cy={230}
-                      rx={70}
-                      ry={140}
-                      fill="none"
-                      stroke="#9b9488"
-                      strokeOpacity={0.5}
-                    />
-                    <path
-                      d="M200 90 L200 75 L186 65 L186 47 L200 37 L214 47 L214 65 L200 75"
-                      fill="none"
-                      stroke="#6e665b"
-                      strokeWidth={3}
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                    />
-                  </>
-                ) : (
-                  <circle
-                    cx={200}
-                    cy={200}
-                    r={140}
+                {product.layout === "vertical_loop" ? (
+                  <ellipse
+                    cx="200"
+                    cy="205"
+                    rx="85"
+                    ry="145"
                     fill="none"
                     stroke="#9b9488"
-                    strokeOpacity={0.5}
+                    strokeWidth="2"
+                    strokeOpacity="0.6"
+                  />
+                ) : (
+                  <circle
+                    cx="200"
+                    cy="200"
+                    r="145"
+                    fill="none"
+                    stroke="#9b9488"
+                    strokeWidth="2"
+                    strokeOpacity="0.6"
                   />
                 )}
 
-                {placed.map((item, index) =>
-                  item ? (
-                    <g
-                      key={index}
-                      onClick={() => removeAt(index)}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <title>{item.bead.name} - klik untuk menghapus</title>
-                      <circle
-                        cx={item.x}
-                        cy={item.y}
-                        r={item.r}
-                        fill={item.bead.colorHex ?? "#ffffff"}
-                        stroke="#6e665b"
-                        strokeWidth={1.5}
-                      />
-                      {item.bead.labelChar && (
-                        <text
-                          x={item.x}
-                          y={item.y}
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fontSize={item.r * 1.2}
-                          fill={textColor(item.bead.colorHex)}
-                        >
-                          {item.bead.labelChar}
-                        </text>
+                {selectedVariants.map((item, index) => {
+                  const angle =
+                    -Math.PI / 2 +
+                    (index / Math.max(selectedVariants.length, 1)) *
+                      Math.PI *
+                      2;
+
+                  const isVertical = product.layout === "vertical_loop";
+                  const x = 200 + (isVertical ? 85 : 145) * Math.cos(angle);
+                  const y = 205 + 145 * Math.sin(angle);
+                  const color = item.variant.color_hex ?? "#e8dfd1";
+                  const isCharm = item.component.component_key.includes("charm");
+
+                  return (
+                    <g key={`${item.variantId}-${index}`}>
+                      {isCharm ? (
+                        <rect
+                          x={x - 13}
+                          y={y - 13}
+                          width="26"
+                          height="26"
+                          rx="7"
+                          fill={color}
+                          stroke="#6e665b"
+                          strokeWidth="1.5"
+                        />
+                      ) : (
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r="12"
+                          fill={color}
+                          stroke="#6e665b"
+                          strokeWidth="1.5"
+                        />
                       )}
                     </g>
-                  ) : null
-                )}
+                  );
+                })}
               </svg>
             </div>
 
             <div className="mt-5 grid grid-cols-3 divide-x divide-[#dedbd3] border border-[#dedbd3]">
               <div className="p-3 text-center">
-                <p className="text-xs text-[#716c63]">Jumlah manik</p>
+                <p className="text-xs text-[#716c63]">Jumlah item</p>
                 <p className="mt-1 text-xl font-medium">{design.length}</p>
               </div>
               <div className="p-3 text-center">
-                <p className="text-xs text-[#716c63]">Kapasitas</p>
-                <p className="mt-1 text-sm font-medium sm:text-base">
-                  {capacityText}
-                </p>
+                <p className="text-xs text-[#716c63]">Item tambahan</p>
+                <p className="mt-1 text-xl font-medium">{extraCount}</p>
               </div>
               <div className="p-3 text-center">
                 <p className="text-xs text-[#716c63]">Total harga</p>
@@ -469,7 +433,13 @@ export default function Builder({
                   key={item.id}
                   type="button"
                   className={buttonStyle(item.id === size.id)}
-                  onClick={() => changeSize(item)}
+                  onClick={() => {
+                    setSizeIds((prev) => ({
+                      ...prev,
+                      [product.id]: item.id,
+                    }));
+                    setNotice("");
+                  }}
                 >
                   {item.label}
                 </button>
@@ -478,58 +448,93 @@ export default function Builder({
           </div>
 
           <div className={sectionStyle}>
-            <p className="mb-3 text-sm font-medium">Atur rangkaian</p>
-
-            <div className="flex flex-wrap gap-2">
+            <div className="mb-4 flex items-center justify-between">
+              <p className="text-sm font-medium">Material pilihan</p>
               <button
                 type="button"
-                className={buttonStyle()}
-                onClick={undo}
+                onClick={resetDesign}
                 disabled={design.length === 0}
+                className="text-xs text-[#716c63] underline disabled:opacity-40"
               >
-                Undo
-              </button>
-              <button
-                type="button"
-                className={buttonStyle()}
-                onClick={reset}
-                disabled={design.length === 0}
-              >
-                Reset
+                Reset pilihan
               </button>
             </div>
 
-            <div className="mt-6 border-t border-[#dedbd3] pt-5">
-              <p className="mb-2 text-sm font-medium">Susun nama otomatis</p>
+            {visibleComponents.map((component) => {
+              const selected = selectedVariants.filter(
+                (item) => item.componentId === component.id
+              );
 
-              <div className="flex gap-2">
-                <input
-                  value={nameInput}
-                  onChange={(event) => setNameInput(event.target.value)}
-                  placeholder="Contoh: Amelia"
-                  className="min-w-0 flex-1 border border-[#d8d3c9] bg-transparent px-3 py-2 text-sm outline-none focus:border-[#302d28]"
-                />
-                <button
-                  type="button"
-                  className={buttonStyle()}
-                  onClick={buildName}
+              const remaining = Math.max(
+                0,
+                component.default_quantity - selected.length
+              );
+
+              return (
+                <div
+                  key={component.id}
+                  className="border-t border-[#dedbd3] py-4 first:border-t-0"
                 >
-                  Susun
-                </button>
-              </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">{component.name}</p>
+                      <p className="mt-1 text-xs text-[#716c63]">
+                        {component.default_quantity > 0
+                          ? `Komposisi bawaan: ${component.default_quantity} item`
+                          : "Pilihan tambahan"}
+                      </p>
+                    </div>
+                    <span className="text-xs text-[#716c63]">
+                      {selected.length} dipilih
+                    </span>
+                  </div>
 
-              <p className="mt-2 text-xs leading-5 text-[#716c63]">
-                Huruf akan ditambahkan setelah manik yang sudah dipilih
+                  {remaining > 0 && (
+                    <p className="mt-2 text-xs text-amber-700">
+                      Pilih {remaining} item lagi untuk memenuhi komposisi
+                      bawaan
+                    </p>
+                  )}
+
+                  {selected.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {selected.map((item) => (
+                        <button
+                          key={`${item.variantId}-${item.index}`}
+                          type="button"
+                          onClick={() => removeItem(item.index)}
+                          className="flex items-center gap-2 border border-[#dedbd3] px-3 py-2 text-xs hover:border-[#302d28]"
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full border border-[#d8d3c9]"
+                            style={{
+                              backgroundColor:
+                                item.variant.color_hex ?? "#e8dfd1",
+                            }}
+                          />
+                          {item.variant.variant_name}
+                          <span aria-hidden="true">×</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {notice && (
+              <p
+                role="status"
+                className="mt-3 border border-[#d8d3c9] bg-[#fbfaf7] p-3 text-sm text-[#716c63]"
+              >
+                {notice}
               </p>
-            </div>
+            )}
           </div>
 
-          {notice && (
-            <p
-              role="status"
-              className="border border-[#d8d3c9] bg-[#fbfaf7] p-3 text-sm text-[#716c63]"
-            >
-              {notice}
+          {incompleteComponents.length > 0 && (
+            <p className="border border-[#d8d3c9] bg-[#fbfaf7] p-3 text-sm text-[#716c63]">
+              Lengkapi komposisi bawaan sebelum melanjutkan pesanan.
             </p>
           )}
 
@@ -537,7 +542,8 @@ export default function Builder({
             batch={data.batch}
             productId={product.id}
             sizeId={size.id}
-            beadIds={design}
+            items={design}
+            components={productComponents}
             totalPrice={totalPrice}
             isLoggedIn={isLoggedIn}
           />
@@ -546,9 +552,9 @@ export default function Builder({
         <section className="space-y-5">
           <div className={sectionStyle}>
             <div className="mb-4">
-              <h2 className="font-serif text-2xl">Pilih manik</h2>
+              <h2 className="font-serif text-2xl">Pilih material</h2>
               <p className="mt-1 text-sm text-[#716c63]">
-                Pilih warna dan susun sesuai seleramu
+                Pilih model dan warna untuk setiap komponen
               </p>
             </div>
 
@@ -561,7 +567,7 @@ export default function Builder({
                 Semua
               </button>
 
-              {categories.map((item) => (
+              {materialCategories.map((item) => (
                 <button
                   key={item.id}
                   type="button"
@@ -573,63 +579,140 @@ export default function Builder({
               ))}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {filtered.map((bead) => {
-                const remaining =
-                  bead.stockQty - (usedCount.get(bead.id) ?? 0);
-                const status = canAdd(design, bead, size, beadMap);
+            <div className="space-y-6">
+              {visibleComponents.map((component) => {
+                const variants = getComponentVariants(component).filter(
+                  (variant) => {
+                    if (category === "all") return true;
+
+                    return data.materials
+                      .find((material) => material.id === variant.material_id)
+                      ?.category_ids.includes(category);
+                  }
+                );
+
+                if (variants.length === 0) return null;
 
                 return (
-                  <button
-                    key={bead.id}
-                    type="button"
-                    onClick={() => add(bead)}
-                    disabled={status !== "ok"}
-                    className="flex min-w-0 flex-col items-center border border-[#dedbd3] p-3 text-center transition-colors hover:border-[#302d28] disabled:opacity-40"
-                  >
-                    <span
-                      className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-[#d8d3c9] text-lg"
-                      style={{
-                        backgroundColor: bead.colorHex ?? "#ffffff",
-                        color: textColor(bead.colorHex),
-                      }}
-                    >
-                      {bead.labelChar ?? ""}
-                    </span>
+                  <div key={component.id}>
+                    <div className="mb-3 flex items-center justify-between">
+                      <h3 className="text-sm font-medium">
+                        {component.name}
+                      </h3>
+                      <span className="text-xs text-[#716c63]">
+                        {variants.length} pilihan
+                      </span>
+                    </div>
 
-                    <span className="w-full truncate text-sm font-medium">
-                      {bead.name}
-                    </span>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {variants.map((variant) => {
+                        const selectedCount = design.filter(
+                          (item) =>
+                            item.variantId === variant.id &&
+                            item.componentId === component.id
+                        ).length;
 
-                    <span className="mt-1 text-xs text-[#716c63]">
-                      {rupiah(bead.price)}
-                    </span>
+                        const remaining = variant.stock_qty -
+                          design.filter(
+                            (item) => item.variantId === variant.id
+                          ).length;
 
-                    <span
-                      className={`mt-3 text-xs ${
-                        remaining <= 0
-                          ? "text-red-700"
-                          : remaining <= 5
-                            ? "text-amber-700"
-                            : "text-[#65775b]"
-                      }`}
-                    >
-                      {remaining <= 0
-                        ? "Habis"
-                        : remaining <= 5
-                          ? `Sisa ${remaining} pcs`
-                          : "Tersedia"}
-                    </span>
-                  </button>
+                        return (
+                          <button
+                            key={variant.id}
+                            type="button"
+                            onClick={() => addVariant(component, variant)}
+                            disabled={remaining <= 0}
+                            className="flex min-w-0 flex-col border border-[#dedbd3] p-3 text-left transition-colors hover:border-[#302d28] disabled:opacity-40"
+                          >
+                            {variant.image_url ? (
+                              <img
+                                src={variant.image_url}
+                                alt={variant.variant_name}
+                                className="mb-3 aspect-square w-full bg-[#f1eee7] object-cover"
+                              />
+                            ) : (
+                              <div
+                                className="mb-3 flex aspect-square w-full items-center justify-center"
+                                style={{
+                                  backgroundColor:
+                                    variant.color_hex ?? "#f1eee7",
+                                }}
+                              >
+                                <span
+                                  className="h-12 w-12 rounded-full border border-[#d8d3c9]"
+                                  style={{
+                                    backgroundColor:
+                                      variant.color_hex ?? "#ffffff",
+                                  }}
+                                />
+                              </div>
+                            )}
+
+                            <span className="w-full truncate text-sm font-medium">
+                              {variant.variant_name}
+                            </span>
+
+                            {variant.color_name && (
+                              <span className="mt-1 text-xs text-[#716c63]">
+                                {variant.color_name}
+                              </span>
+                            )}
+
+                            <span className="mt-2 text-xs text-[#716c63]">
+                              {remaining > 0
+                                ? `Stok ${remaining} pcs`
+                                : "Habis"}
+                            </span>
+
+                            {selectedCount > 0 && (
+                              <span className="mt-1 text-xs text-[#65775b]">
+                                Dipilih {selectedCount}x
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
             </div>
+          </div>
 
-            {filtered.length === 0 && (
-              <p className="py-8 text-center text-sm text-[#716c63]">
-                Belum ada manik dalam kategori ini
-              </p>
-            )}
+          <div className={sectionStyle}>
+            <h2 className="font-serif text-xl">Rincian harga</h2>
+
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#716c63]">Harga dasar {product.name}</span>
+                <span>{rupiah(product.basePrice)}</span>
+              </div>
+
+              {size.priceAdjustment !== 0 && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#716c63]">Penyesuaian ukuran</span>
+                  <span>{rupiah(size.priceAdjustment)}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between gap-3">
+                <span className="text-[#716c63]">
+                  Item tambahan ({extraCount} × Rp700)
+                </span>
+                <span>{rupiah(extraCount * EXTRA_PRICE)}</span>
+              </div>
+
+              <div className="flex justify-between border-t border-[#dedbd3] pt-3 font-medium">
+                <span>Total</span>
+                <span>{rupiah(totalPrice)}</span>
+              </div>
+            </div>
+
+            <p className="mt-3 text-xs leading-5 text-[#716c63]">
+              Pilihan warna dan model material tidak mengubah harga dasar.
+              Biaya tambahan hanya berlaku untuk item di luar komposisi bawaan.
+            </p>
           </div>
         </section>
       </div>
