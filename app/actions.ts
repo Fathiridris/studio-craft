@@ -1,3 +1,4 @@
+
 "use server";
 
 import { redirect } from "next/navigation";
@@ -10,7 +11,7 @@ type MaterialOrderInput = {
   sizeId: string;
   items: {
     componentId: string;
-    variantId: string;
+    variantId: string | null;
     quantity: number;
     lengthCm?: number | null;
     isAutomatic?: boolean;
@@ -104,7 +105,7 @@ export async function createMaterialOrderAction(input: MaterialOrderInput) {
     !items.every(
       (item) =>
         UUID.test(item?.componentId ?? "") &&
-        UUID.test(item?.variantId ?? "") &&
+        (item?.variantId == null || UUID.test(item.variantId)) &&
         Number.isInteger(item?.quantity) &&
         item.quantity > 0 &&
         (item.lengthCm == null ||

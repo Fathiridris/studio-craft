@@ -64,16 +64,25 @@ export default function CheckoutPanel({
     const automaticItems = components
       .filter((component) => component.selection_mode === "automatic_fixed")
       .map((component) => {
-        const defaultOption = component.options.find(
-          (option) => option.is_default
+        const rule = component.sizeRules.find(
+          (item) => item.size_option_id === sizeId
         );
 
-        if (!defaultOption) return null;
+        const quantity =
+          rule?.default_quantity ?? component.default_quantity;
+
+        if (quantity <= 0) return null;
+
+        const defaultOption = component.requires_stock
+          ? component.options.find((option) => option.is_default)
+          : null;
+
+        if (component.requires_stock && !defaultOption) return null;
 
         return {
           componentId: component.id,
-          variantId: defaultOption.variant_id,
-          quantity: component.default_quantity,
+          variantId: defaultOption?.variant_id ?? null,
+          quantity,
           lengthCm: null,
           isAutomatic: true,
         };
@@ -268,7 +277,7 @@ export default function CheckoutPanel({
               disabled={pending}
               className="flex-1 bg-foreground px-6 py-3 text-background disabled:opacity-40"
             >
-              {pending ? "Memproses..." : `Buat Pesanan (${rupiah(totalPrice)})`}
+              {pending ? "memproses..." : `Buat Pesanan (${rupiah(totalPrice)})`}
             </button>
 
             <button

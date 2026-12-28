@@ -44,7 +44,7 @@ export async function getBuilderData(): Promise<BuilderData> {
     ),
     pool.query(
       `SELECT id, product_type_id, label, length_mm,
-              max_items, price_adjustment
+              max_items, price_adjustment, stock_length_extra_cm
          FROM size_options
         WHERE is_active = true
         ORDER BY sort_order`
@@ -66,9 +66,12 @@ export async function getBuilderData(): Promise<BuilderData> {
         .map((size) => ({
           id: size.id,
           label: size.label,
-          lengthMm: size.length_mm,
-          maxItems: size.max_items,
+          lengthMm:
+            size.length_mm === null ? null : Number(size.length_mm),
+          maxItems:
+            size.max_items === null ? null : Number(size.max_items),
           priceAdjustment: Number(size.price_adjustment),
+          stockLengthExtraCm: Number(size.stock_length_extra_cm),
         })),
     })),
     batch,

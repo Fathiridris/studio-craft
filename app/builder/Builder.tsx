@@ -157,6 +157,32 @@ export default function Builder({
     return design.filter((item) => item.componentId === componentId).length;
   }
 
+  function getComponentRule(component: ProductComponent) {
+    const currentSize = size;
+
+    if (!currentSize) {
+      return {
+        size_option_id: "",
+        min_selected: component.min_selected,
+        max_selected: component.max_selected,
+        default_quantity: component.default_quantity,
+        is_required: component.is_required,
+      };
+    }
+
+    return (
+      component.sizeRules.find(
+        (rule) => rule.size_option_id === currentSize.id
+      ) ?? {
+        size_option_id: currentSize.id,
+        min_selected: component.min_selected,
+        max_selected: component.max_selected,
+        default_quantity: component.default_quantity,
+        is_required: component.is_required,
+      }
+    );
+  }
+
   function getComponentVariants(component: ProductComponent) {
     return component.options
       .map((option) => variantMap.get(option.variant_id))
@@ -166,11 +192,12 @@ export default function Builder({
 
   function addVariant(component: ProductComponent, variant: MaterialVariant) {
     const currentCount = getSelectedCount(component.id);
-    const baseCount = component.default_quantity;
-    const maxCount = baseCount + 5;
+    const rule = getComponentRule(component);
+    const baseCount = rule.default_quantity;
+    const maxCount = rule.max_selected > 0 ? rule.max_selected : baseCount + 5;
 
     if (currentCount >= maxCount) {
-      setNotice(`Maksimal 5 item tambahan untuk ${component.name}`);
+      setNotice(`Maksimal ${maxCount} item untuk ${component.name}`);
       return;
     }
 
@@ -231,7 +258,11 @@ export default function Builder({
   const extraCount = productComponents.reduce(
     (total, component) =>
       total +
-      Math.max(0, getSelectedCount(component.id) - component.default_quantity),
+      Math.max(
+        0,
+        getSelectedCount(component.id) -
+          getComponentRule(component).default_quantity
+      ),
     0
   );
 
@@ -465,9 +496,10 @@ export default function Builder({
                 (item) => item.componentId === component.id
               );
 
+              const rule = getComponentRule(component);
               const remaining = Math.max(
                 0,
-                component.default_quantity - selected.length
+                rule.min_selected - selected.length
               );
 
               return (
@@ -479,8 +511,8 @@ export default function Builder({
                     <div>
                       <p className="text-sm font-medium">{component.name}</p>
                       <p className="mt-1 text-xs text-[#716c63]">
-                        {component.default_quantity > 0
-                          ? `Komposisi bawaan: ${component.default_quantity} item`
+                        {rule.default_quantity > 0
+                          ? `Komposisi bawaan: ${rule.default_quantity} item`
                           : "Pilihan tambahan"}
                       </p>
                     </div>

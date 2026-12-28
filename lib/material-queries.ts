@@ -1,7 +1,8 @@
+
 import { pool } from "./db";
 
 export async function getMaterialBuilderData() {
-  const [categories, materials, variants, components, options] =
+  const [categories, materials, variants, components, options, sizeRules] =
     await Promise.all([
       pool.query(`
         SELECT id, name, slug, sort_order
@@ -35,8 +36,8 @@ export async function getMaterialBuilderData() {
       `),
       pool.query(`
         SELECT id, product_type_id, component_key, name,
-               selection_mode, is_required, min_selected,
-               max_selected, default_quantity
+               selection_mode, requires_stock, is_required,
+               min_selected, max_selected, default_quantity
         FROM product_components
         WHERE is_active = true
         ORDER BY sort_order, name
@@ -49,15 +50,32 @@ export async function getMaterialBuilderData() {
           AND v.is_active = true
           AND v.stock_qty > 0
       `),
+      pool.query(`
+        SELECT size_option_id, component_id,
+               min_selected, max_selected,
+               default_quantity, is_required
+        FROM size_component_rules
+      `),
     ]);
 
   return {
     materialCategories: categories.rows,
     materials: materials.rows,
     materialVariants: variants.rows,
-    components: components.rows.map((c) => ({
-      ...c,
-      options: options.rows.filter((o) => o.component_id === c.id),
+    components: components.rows.map((component) => ({
+      ...component,
+      sizeRules: sizeRules.rows
+        .filter((rule) => rule.component_id === component.id)
+        .map((rule) => ({
+          size_option_id: rule.size_option_id,
+          min_selected: rule.min_selected,
+          max_selected: rule.max_selected,
+          default_quantity: rule.default_quantity,
+          is_required: rule.is_required,
+        })),
+      options: options.rows.filter(
+        (option) => option.component_id === component.id
+      ),
     })),
   };
 }

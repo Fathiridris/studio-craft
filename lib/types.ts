@@ -5,6 +5,7 @@ export type SizeOption = {
   lengthMm: number | null;
   maxItems: number | null;
   priceAdjustment: number;
+  stockLengthExtraCm: number;
 };
 
 export type ProductType = {
@@ -44,16 +45,29 @@ export type MaterialVariant = {
   image_url: string | null;
 };
 
+export type SizeComponentRule = {
+  size_option_id: string;
+  min_selected: number;
+  max_selected: number;
+  default_quantity: number;
+  is_required: boolean;
+};
+
 export type ProductComponent = {
   id: string;
   product_type_id: string;
   component_key: string;
   name: string;
-  selection_mode: "customer_choice" | "automatic_selectable" | "automatic_fixed";
+  selection_mode:
+    | "customer_choice"
+    | "automatic_selectable"
+    | "automatic_fixed";
+  requires_stock: boolean;
   is_required: boolean;
   min_selected: number;
   max_selected: number;
   default_quantity: number;
+  sizeRules: SizeComponentRule[];
   options: {
     id: string;
     component_id: string;
