@@ -189,7 +189,6 @@ export default function Builder({
       .filter((variant): variant is MaterialVariant => Boolean(variant));
   }
 
-
   function addVariant(component: ProductComponent, variant: MaterialVariant) {
     const currentCount = getSelectedCount(component.id);
     const rule = getComponentRule(component);
@@ -231,6 +230,7 @@ export default function Builder({
 
     setNotice("");
   }
+
   function removeItem(index: number) {
     setDesigns((prev) => ({
       ...prev,
@@ -291,30 +291,20 @@ export default function Builder({
     (item) => item.id === category
   );
 
-  const catalogVariants = visibleComponents
-    .flatMap((component) =>
-      getComponentVariants(component).map((variant) => ({
-        component,
-        variant,
-      }))
-    )
-    .filter(
-      ({ variant }) =>
-        category === "all" ||
-        variant.material_id === selectedCategory?.id ||
-        data.materials
-          .find((material) => material.id === variant.material_id)
-          ?.category_ids.includes(category)
-    );
-
   const requiredComponents = visibleComponents.filter(
     (component) => component.is_required
   );
 
   const incompleteComponents = requiredComponents.filter(
     (component) =>
-      getSelectedCount(component.id) < component.default_quantity
+      getSelectedCount(component.id) < getComponentRule(component).default_quantity
   );
+
+  const isVertical = product.layout === "vertical_loop";
+  const previewRadiusX = isVertical ? 44 : 72;
+  const previewRadiusY = 72;
+  const previewCenterY = 200;
+  const previewItemSize = 34;
 
   return (
     <div className="space-y-8">
@@ -365,19 +355,19 @@ export default function Builder({
               </span>
             </div>
 
-            <div className="flex justify-center bg-[#f1eee7] p-3 sm:p-6">
+            <div className="flex justify-center bg-[#f1eee7] p-3">
               <svg
                 viewBox="0 0 400 400"
-                className="w-full max-w-[500px]"
+                className="h-[200px] w-[200px] max-w-full"
                 role="img"
                 aria-label="Pratinjau material pilihan"
               >
-                {product.layout === "vertical_loop" ? (
+                {isVertical ? (
                   <ellipse
                     cx="200"
-                    cy="205"
-                    rx="85"
-                    ry="145"
+                    cy={previewCenterY}
+                    rx={previewRadiusX}
+                    ry={previewRadiusY}
                     fill="none"
                     stroke="#9b9488"
                     strokeWidth="2"
@@ -387,7 +377,7 @@ export default function Builder({
                   <circle
                     cx="200"
                     cy="200"
-                    r="145"
+                    r={previewRadiusX}
                     fill="none"
                     stroke="#9b9488"
                     strokeWidth="2"
@@ -402,22 +392,70 @@ export default function Builder({
                       Math.PI *
                       2;
 
-                  const isVertical = product.layout === "vertical_loop";
-                  const x = 200 + (isVertical ? 85 : 145) * Math.cos(angle);
-                  const y = 205 + 145 * Math.sin(angle);
+                  const x = 200 + previewRadiusX * Math.cos(angle);
+                  const y = previewCenterY + previewRadiusY * Math.sin(angle);
                   const color = item.variant.color_hex ?? "#e8dfd1";
                   const isCharm = item.component.component_key.includes("charm");
+                  const clipId = `preview-material-${item.index}`;
 
                   return (
                     <g key={`${item.variantId}-${index}`}>
+                      <defs>
+                        <clipPath id={clipId}>
+                          {isCharm ? (
+                            <rect
+                              x={x - previewItemSize / 2}
+                              y={y - previewItemSize / 2}
+                              width={previewItemSize}
+                              height={previewItemSize}
+                              rx="8"
+                            />
+                          ) : (
+                            <circle
+                              cx={x}
+                              cy={y}
+                              r={previewItemSize / 2}
+                            />
+                          )}
+                        </clipPath>
+                      </defs>
+
+                      {item.variant.image_url ? (
+                        <image
+                          href={item.variant.image_url}
+                          x={x - previewItemSize / 2}
+                          y={y - previewItemSize / 2}
+                          width={previewItemSize}
+                          height={previewItemSize}
+                          preserveAspectRatio="xMidYMid slice"
+                          clipPath={`url(#${clipId})`}
+                        />
+                      ) : isCharm ? (
+                        <rect
+                          x={x - previewItemSize / 2}
+                          y={y - previewItemSize / 2}
+                          width={previewItemSize}
+                          height={previewItemSize}
+                          rx="8"
+                          fill={color}
+                        />
+                      ) : (
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r={previewItemSize / 2}
+                          fill={color}
+                        />
+                      )}
+
                       {isCharm ? (
                         <rect
-                          x={x - 13}
-                          y={y - 13}
-                          width="26"
-                          height="26"
-                          rx="7"
-                          fill={color}
+                          x={x - previewItemSize / 2}
+                          y={y - previewItemSize / 2}
+                          width={previewItemSize}
+                          height={previewItemSize}
+                          rx="8"
+                          fill="none"
                           stroke="#6e665b"
                           strokeWidth="1.5"
                         />
@@ -425,8 +463,8 @@ export default function Builder({
                         <circle
                           cx={x}
                           cy={y}
-                          r="12"
-                          fill={color}
+                          r={previewItemSize / 2}
+                          fill="none"
                           stroke="#6e665b"
                           strokeWidth="1.5"
                         />
@@ -644,7 +682,8 @@ export default function Builder({
                             item.componentId === component.id
                         ).length;
 
-                        const remaining = variant.stock_qty -
+                        const remaining =
+                          variant.stock_qty -
                           design.filter(
                             (item) => item.variantId === variant.id
                           ).length;
@@ -717,7 +756,9 @@ export default function Builder({
 
             <div className="mt-4 space-y-3 text-sm">
               <div className="flex justify-between gap-3">
-                <span className="text-[#716c63]">Harga dasar {product.name}</span>
+                <span className="text-[#716c63]">
+                  Harga dasar {product.name}
+                </span>
                 <span>{rupiah(product.basePrice)}</span>
               </div>
 
