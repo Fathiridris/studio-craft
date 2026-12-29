@@ -31,7 +31,8 @@ async function OrderList({
 
   const { rows } = await pool.query(
     `SELECT o.order_code, o.status, o.customer_name, o.customer_phone, o.total_price,
-            o.payment_method, o.bead_count, o.created_at, pt.name AS product_name,
+            o.payment_method, o.created_at, pt.name AS product_name,
+            (SELECT COALESCE(SUM(oi.quantity), 0)::int FROM order_items oi WHERE oi.order_id = o.id) AS bead_count,
             EXISTS (SELECT 1 FROM payments p
                      WHERE p.order_id = o.id AND p.status = 'rejected' AND p.proof_url IS NOT NULL) AS proof_rejected
        FROM orders o

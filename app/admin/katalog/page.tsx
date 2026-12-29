@@ -41,7 +41,7 @@ export default async function AdminKatalogPage() {
     pool.query(
       `SELECT
          m.id,
-         COALESCE(category.category_id, '') AS category_id,
+         COALESCE(category.category_id::text, '') AS category_id,
          COALESCE(category.category_name, 'Tanpa kategori') AS category_name,
          m.name,
          NULL::text AS label_char,
