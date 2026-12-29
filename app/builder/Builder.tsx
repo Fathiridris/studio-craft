@@ -50,6 +50,8 @@ function getCordLayer(component: ProductComponent) {
   const key = component.component_key.toLowerCase().replace(/[_-]/g, " ");
   const value = `${name} ${key}`;
 
+  if (value.includes("manik")) return -1;
+
   if (/npc\s*1/.test(value)) return 1;
   if (/npc\s*2/.test(value)) return 2;
 
@@ -213,6 +215,32 @@ export default function Builder({
     const rule = getComponentRule(component);
     const baseCount = rule.default_quantity;
     const maxCount = rule.max_selected > 0 ? rule.max_selected : baseCount + 5;
+    const isCord = getCordLayer(component) >= 0;
+
+    if (isCord && currentCount > 0 && currentCount >= baseCount) {
+      if (
+        design.some(
+          (item) =>
+            item.componentId === component.id && item.variantId === variant.id
+        )
+      ) {
+        return;
+      }
+
+      const lastIndex = design
+        .map((item) => item.componentId)
+        .lastIndexOf(component.id);
+
+      setDesigns((prev) => ({
+        ...prev,
+        [activeProductId]: (prev[activeProductId] ?? []).map((item, index) =>
+          index === lastIndex ? { ...item, variantId: variant.id } : item
+        ),
+      }));
+
+      setNotice("");
+      return;
+    }
 
     if (currentCount >= maxCount) {
       setNotice(`Maksimal ${maxCount} item untuk ${component.name}`);
