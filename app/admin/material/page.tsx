@@ -6,6 +6,7 @@ import {
   createMaterialVariant,
   updateMaterialVariant,
   toggleMaterialVariant,
+  uploadVariantImage,
 } from "./action";
 import ColorPickerField from "./ColorPickerField";
 import CategoryToggle from "./CategoryToggle";
@@ -35,6 +36,7 @@ type VariantRow = {
   price: number | string;
   price_configured: boolean;
   stock_qty: number;
+  image_url: string | null;
   is_active: boolean;
   material_name: string;
   inventory_mode: string;
@@ -89,6 +91,7 @@ export default async function MaterialPage() {
           mv.price,
           mv.price_configured,
           mv.stock_qty,
+          mv.image_url,
           mv.is_active,
           m.name AS material_name,
           m.inventory_mode
@@ -492,6 +495,35 @@ export default async function MaterialPage() {
                         </button>
                       </form>
                     </details>
+
+                    <form
+                      action={uploadVariantImage}
+                      className="mt-3 flex flex-wrap items-center gap-3"
+                    >
+                      <input type="hidden" name="variantId" value={variant.id} />
+
+                      {variant.image_url && (
+                        <img
+                          src={variant.image_url}
+                          alt={variant.variant_name}
+                          className="h-12 w-12 rounded-lg border border-[#dedbd3] object-cover"
+                        />
+                      )}
+
+                      <input
+                        type="file"
+                        name="image"
+                        accept="image/jpeg,image/png,image/webp"
+                        required
+                        className="min-w-0 flex-1 text-xs text-[#716c63]"
+                      />
+
+                      <button className={buttonClass}>Upload gambar</button>
+
+                      <p className="w-full text-xs text-[#716c63]">
+                        JPG, PNG, atau WEBP, maksimal 3 MB
+                      </p>
+                    </form>
 
                     <form action={toggleMaterialVariant} className="mt-3">
                       <input

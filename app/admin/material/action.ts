@@ -2,11 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { pool, requireAdmin } from "../lib";
+import { saveVariantImage } from "@/lib/variant-image-storage";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const HEX = /^#[0-9a-f]{6}$/i;
+
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+
+function imageExtension(buf: Buffer) {
+  if (buf.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return "jpg";
+  if (buf.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))) return "png";
+  if (
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "webp";
+  }
+  return null;
+}
 
 function textField(data: FormData, key: string, max = 120) {
   const value = String(data.get(key) ?? "").trim();
@@ -300,6 +315,53 @@ export async function toggleMaterialVariant(data: FormData) {
   if (!result.rowCount) {
     throw new Error("Varian tidak ditemukan.");
   }
+
+  refresh();
+}
+
+export async function uploadVariantImage(data: FormData) {
+  await requireAdmin();
+
+  const variantId = textField(data, "variantId");
+  const file = data.get("image");
+
+  if (!UUID.test(variantId)) {
+    throw new Error("ID varian tidak valid.");
+  }
+
+  if (!(file instanceof File) || file.size === 0) {
+    throw new Error("Pilih file gambar dulu.");
+  }
+
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error("Ukuran gambar maksimal 3 MB.");
+  }
+
+  const buf = Buffer.from(await file.arrayBuffer());
+  const extension = imageExtension(buf);
+
+  if (!extension) {
+    throw new Error("Gambar harus berformat JPG, PNG, atau WEBP.");
+  }
+
+  const variant = await pool.query(
+    "SELECT id FROM material_variants WHERE id=$1",
+    [variantId]
+  );
+
+  if (!variant.rowCount) {
+    throw new Error("Varian tidak ditemukan.");
+  }
+
+  const name = `${variantId}-${Date.now()}.${extension}`;
+  await saveVariantImage(name, buf);
+
+  await pool.query(
+    `UPDATE material_variants
+     SET image_url=$1, updated_at=now()
+     WHERE id=$2`,
+    [`/material-images/${name}`, variantId]
+  );
 
   refresh();
 }
