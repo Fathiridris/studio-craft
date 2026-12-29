@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   BuilderData,
   MaterialVariant,
@@ -17,6 +17,24 @@ const rupiah = (value: number) =>
   "Rp " + new Intl.NumberFormat("id-ID").format(value);
 
 const EXTRA_PRICE = 700;
+const PREVIEW_CENTER = 200;
+const BASE_RADIUS = 108.75;
+
+type SelectedItem = {
+  componentId: string;
+  variantId: string;
+  lengthCm?: number | null;
+};
+
+type PreviewPosition = {
+  x: number;
+  y: number;
+};
+
+type DragState = {
+  index: number;
+  pointerId: number;
+} | null;
 
 const buttonStyle = (active = false) =>
   `border px-4 py-2 text-sm transition-colors ${
@@ -27,23 +45,23 @@ const buttonStyle = (active = false) =>
 
 const sectionStyle = "border border-[#dedbd3] bg-[#fbfaf7] p-5 sm:p-6";
 
-type SelectedItem = {
-  componentId: string;
-  variantId: string;
-  lengthCm?: number | null;
-};
+function getCordLayer(component: ProductComponent) {
+  const name = component.name.toLowerCase().replace(/[_-]/g, " ");
+  const key = component.component_key.toLowerCase().replace(/[_-]/g, " ");
+  const value = `${name} ${key}`;
 
-function textColor(hex: string | null) {
-  if (!hex) return "#302d28";
+  if (/npc\s*1/.test(value)) return 1;
+  if (/npc\s*2/.test(value)) return 2;
 
-  const color = hex.replace("#", "");
-  const r = parseInt(color.slice(0, 2), 16);
-  const g = parseInt(color.slice(2, 4), 16);
-  const b = parseInt(color.slice(4, 6), 16);
+  if (
+    value.includes("tali utama") ||
+    value.includes("main cord") ||
+    key.trim() === "cord"
+  ) {
+    return 0;
+  }
 
-  return (r * 299 + g * 587 + b * 114) / 1000 > 150
-    ? "#302d28"
-    : "#ffffff";
+  return -1;
 }
 
 export default function Builder({
@@ -66,6 +84,13 @@ export default function Builder({
   const [category, setCategory] = useState("all");
   const [notice, setNotice] = useState("");
   const [draftLoaded, setDraftLoaded] = useState(false);
+
+  const [previewPositions, setPreviewPositions] = useState<
+    Record<string, Record<number, PreviewPosition>>
+  >({});
+
+  const previewRef = useRef<SVGSVGElement | null>(null);
+  const dragRef = useRef<DragState>(null);
 
   const variantMap = useMemo(
     () => new Map(materialVariants.map((variant) => [variant.id, variant])),
@@ -120,14 +145,17 @@ export default function Builder({
 
         if (selectedProduct && validSize && validItems) {
           setProductId(draft.productId);
+
           setSizeIds((prev) => ({
             ...prev,
             [draft.productId]: draft.sizeId,
           }));
+
           setDesigns((prev) => ({
             ...prev,
             [draft.productId]: draft.items,
           }));
+
           setNotice("Rangkaian sebelumnya berhasil dipulihkan");
         }
       }
@@ -152,29 +180,20 @@ export default function Builder({
   if (!size) return <p>Produk ini belum punya pilihan ukuran</p>;
 
   const activeProductId = product.id;
+  const isVertical = product.layout === "vertical_loop";
 
   function getSelectedCount(componentId: string) {
     return design.filter((item) => item.componentId === componentId).length;
   }
 
   function getComponentRule(component: ProductComponent) {
-    const currentSize = size;
-
-    if (!currentSize) {
-      return {
-        size_option_id: "",
-        min_selected: component.min_selected,
-        max_selected: component.max_selected,
-        default_quantity: component.default_quantity,
-        is_required: component.is_required,
-      };
-    }
+    const currentSizeId = size?.id ?? "";
 
     return (
       component.sizeRules.find(
-        (rule) => rule.size_option_id === currentSize.id
+        (rule) => rule.size_option_id === currentSizeId
       ) ?? {
-        size_option_id: currentSize.id,
+        size_option_id: currentSizeId,
         min_selected: component.min_selected,
         max_selected: component.max_selected,
         default_quantity: component.default_quantity,
@@ -239,6 +258,26 @@ export default function Builder({
       ),
     }));
 
+    setPreviewPositions((prev) => {
+      const current = prev[activeProductId] ?? {};
+      const next: Record<number, PreviewPosition> = {};
+
+      Object.entries(current).forEach(([key, position]) => {
+        const currentIndex = Number(key);
+
+        if (currentIndex < index) {
+          next[currentIndex] = position;
+        } else if (currentIndex > index) {
+          next[currentIndex - 1] = position;
+        }
+      });
+
+      return {
+        ...prev,
+        [activeProductId]: next,
+      };
+    });
+
     setNotice("");
   }
 
@@ -250,6 +289,11 @@ export default function Builder({
     setDesigns((prev) => ({
       ...prev,
       [activeProductId]: [],
+    }));
+
+    setPreviewPositions((prev) => ({
+      ...prev,
+      [activeProductId]: {},
     }));
 
     setNotice("");
@@ -287,8 +331,15 @@ export default function Builder({
     })
     .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
-  const selectedCategory = materialCategories.find(
-    (item) => item.id === category
+  const cordItems = selectedVariants
+    .filter((item) => getCordLayer(item.component) >= 0)
+    .sort(
+      (a, b) =>
+        getCordLayer(a.component) - getCordLayer(b.component)
+    );
+
+  const previewItems = selectedVariants.filter(
+    (item) => getCordLayer(item.component) < 0
   );
 
   const requiredComponents = visibleComponents.filter(
@@ -297,14 +348,129 @@ export default function Builder({
 
   const incompleteComponents = requiredComponents.filter(
     (component) =>
-      getSelectedCount(component.id) < getComponentRule(component).default_quantity
+      getSelectedCount(component.id) <
+      getComponentRule(component).default_quantity
   );
 
-  const isVertical = product.layout === "vertical_loop";
-  const previewRadiusX = isVertical ? 44 : 72;
-  const previewRadiusY = 72;
-  const previewCenterY = 200;
-  const previewItemSize = 34;
+  const sizesWithLength = product.sizes.filter(
+    (item) => item.lengthMm !== null && item.lengthMm > 0
+  );
+
+  const minimumLength = sizesWithLength.length
+    ? Math.min(...sizesWithLength.map((item) => item.lengthMm!))
+    : null;
+
+  const currentLength = size.lengthMm;
+
+  const sizeSteps =
+    minimumLength !== null && currentLength !== null
+      ? Math.max(0, (currentLength - minimumLength) / 20)
+      : Math.max(0, product.sizes.findIndex((item) => item.id === size.id));
+
+  const sizeScale = Math.min(1.5, 1 + sizeSteps * 0.12);
+
+  const previewRadius = BASE_RADIUS * sizeScale;
+  const previewRadiusX = (isVertical ? 65 : BASE_RADIUS) * sizeScale;
+  const previewRadiusY = (isVertical ? 105 : BASE_RADIUS) * sizeScale;
+  const previewItemSize = Math.max(30, 34 * sizeScale);
+
+  const ringRadiusX = isVertical ? previewRadiusX : previewRadius;
+  const ringRadiusY = isVertical ? previewRadiusY : previewRadius;
+
+  const currentPositions = previewPositions[activeProductId] ?? {};
+
+  function getItemPosition(
+    itemIndex: number,
+    positionIndex: number,
+    total: number
+  ) {
+    const saved = currentPositions[itemIndex];
+
+    if (saved) {
+      return {
+        x: PREVIEW_CENTER + saved.x * ringRadiusX,
+        y: PREVIEW_CENTER + saved.y * ringRadiusY,
+      };
+    }
+
+    const angle =
+      -Math.PI / 2 +
+      (positionIndex / Math.max(total, 1)) * Math.PI * 2;
+
+    return {
+      x: PREVIEW_CENTER + ringRadiusX * Math.cos(angle),
+      y: PREVIEW_CENTER + ringRadiusY * Math.sin(angle),
+    };
+  }
+
+  function startDragging(
+    index: number,
+    event: React.PointerEvent<SVGGElement>
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    dragRef.current = {
+      index,
+      pointerId: event.pointerId,
+    };
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function moveItem(event: React.PointerEvent<SVGGElement>) {
+    if (
+      !dragRef.current ||
+      dragRef.current.pointerId !== event.pointerId ||
+      !previewRef.current
+    ) {
+      return;
+    }
+
+    const rect = previewRef.current.getBoundingClientRect();
+
+    if (!rect.width || !rect.height) return;
+
+    const svgX = ((event.clientX - rect.left) / rect.width) * 400;
+    const svgY = ((event.clientY - rect.top) / rect.height) * 400;
+
+    let normalizedX = (svgX - PREVIEW_CENTER) / ringRadiusX;
+    let normalizedY = (svgY - PREVIEW_CENTER) / ringRadiusY;
+
+    const distance = Math.sqrt(
+      normalizedX * normalizedX + normalizedY * normalizedY
+    );
+
+    if (distance === 0) return;
+
+    normalizedX /= distance;
+    normalizedY /= distance;
+
+    const index = dragRef.current.index;
+
+    setPreviewPositions((prev) => ({
+      ...prev,
+      [activeProductId]: {
+        ...(prev[activeProductId] ?? {}),
+        [index]: {
+          x: normalizedX,
+          y: normalizedY,
+        },
+      },
+    }));
+  }
+
+  function stopDragging(event?: React.PointerEvent<SVGGElement>) {
+    if (
+      event &&
+      dragRef.current &&
+      dragRef.current.pointerId !== event.pointerId
+    ) {
+      return;
+    }
+
+    dragRef.current = null;
+  }
 
   return (
     <div className="space-y-8">
@@ -312,16 +478,18 @@ export default function Builder({
         <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-[#987653]">
           studio craft
         </p>
+
         <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">
           Rangkai sesukamu
         </h1>
+
         <p className="mt-3 max-w-xl text-sm leading-6 text-[#716c63]">
           Pilih produk, tentukan ukuran, lalu pilih material sesuai keinginanmu
         </p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-        <section className="space-y-5">
+        <section className="min-w-0 space-y-5">
           <div className={sectionStyle}>
             <p className="mb-3 text-sm font-medium">Pilih produk</p>
 
@@ -347,59 +515,103 @@ export default function Builder({
               <div>
                 <p className="font-medium">Pratinjau rangkaian</p>
                 <p className="mt-1 text-xs text-[#716c63]">
-                  Pilihan material akan ditampilkan di sini
+                  Geser material untuk mengatur posisinya
                 </p>
               </div>
+
               <span className="text-xs text-[#987653]">
                 {design.length} item
               </span>
             </div>
 
-            <div className="flex justify-center bg-[#f1eee7] p-3">
+            <div className="flex justify-center overflow-hidden bg-[#f1eee7] p-3">
               <svg
+                ref={previewRef}
                 viewBox="0 0 400 400"
-                className="h-[200px] w-[200px] max-w-full"
+                className="aspect-square h-auto w-full max-w-[400px] touch-none select-none"
                 role="img"
                 aria-label="Pratinjau material pilihan"
               >
-                {isVertical ? (
-                  <ellipse
-                    cx="200"
-                    cy={previewCenterY}
-                    rx={previewRadiusX}
-                    ry={previewRadiusY}
-                    fill="none"
-                    stroke="#9b9488"
-                    strokeWidth="2"
-                    strokeOpacity="0.6"
-                  />
+                {cordItems.length === 0 ? (
+                  isVertical ? (
+                    <ellipse
+                      cx={PREVIEW_CENTER}
+                      cy={PREVIEW_CENTER}
+                      rx={previewRadiusX}
+                      ry={previewRadiusY}
+                      fill="none"
+                      stroke="#9b9488"
+                      strokeWidth="4"
+                      strokeOpacity="0.65"
+                    />
+                  ) : (
+                    <circle
+                      cx={PREVIEW_CENTER}
+                      cy={PREVIEW_CENTER}
+                      r={previewRadius}
+                      fill="none"
+                      stroke="#9b9488"
+                      strokeWidth="4"
+                      strokeOpacity="0.65"
+                    />
+                  )
                 ) : (
-                  <circle
-                    cx="200"
-                    cy="200"
-                    r={previewRadiusX}
-                    fill="none"
-                    stroke="#9b9488"
-                    strokeWidth="2"
-                    strokeOpacity="0.6"
-                  />
+                  cordItems.map((item, layerIndex) => {
+                    const offset = layerIndex * 5;
+                    const color = item.variant.color_hex ?? "#9b9488";
+
+                    return isVertical ? (
+                      <ellipse
+                        key={`${item.variantId}-${item.index}`}
+                        cx={PREVIEW_CENTER}
+                        cy={PREVIEW_CENTER}
+                        rx={previewRadiusX + offset}
+                        ry={previewRadiusY + offset}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                    ) : (
+                      <circle
+                        key={`${item.variantId}-${item.index}`}
+                        cx={PREVIEW_CENTER}
+                        cy={PREVIEW_CENTER}
+                        r={previewRadius + offset}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth="4"
+                        strokeLinecap="round"
+                      />
+                    );
+                  })
                 )}
 
-                {selectedVariants.map((item, index) => {
-                  const angle =
-                    -Math.PI / 2 +
-                    (index / Math.max(selectedVariants.length, 1)) *
-                      Math.PI *
-                      2;
+                {previewItems.map((item, previewIndex) => {
+                  const position = getItemPosition(
+                    item.index,
+                    previewIndex,
+                    previewItems.length
+                  );
 
-                  const x = 200 + previewRadiusX * Math.cos(angle);
-                  const y = previewCenterY + previewRadiusY * Math.sin(angle);
+                  const { x, y } = position;
                   const color = item.variant.color_hex ?? "#e8dfd1";
-                  const isCharm = item.component.component_key.includes("charm");
+                  const isCharm =
+                    item.component.component_key.includes("charm");
+
                   const clipId = `preview-material-${item.index}`;
 
                   return (
-                    <g key={`${item.variantId}-${index}`}>
+                    <g
+                      key={`${item.variantId}-${item.index}`}
+                      onPointerDown={(event) =>
+                        startDragging(item.index, event)
+                      }
+                      onPointerMove={moveItem}
+                      onPointerUp={stopDragging}
+                      onPointerCancel={stopDragging}
+                      className="cursor-grab active:cursor-grabbing"
+                    >
                       <defs>
                         <clipPath id={clipId}>
                           {isCharm ? (
@@ -408,7 +620,7 @@ export default function Builder({
                               y={y - previewItemSize / 2}
                               width={previewItemSize}
                               height={previewItemSize}
-                              rx="8"
+                              rx={previewItemSize * 0.24}
                             />
                           ) : (
                             <circle
@@ -429,6 +641,7 @@ export default function Builder({
                           height={previewItemSize}
                           preserveAspectRatio="xMidYMid slice"
                           clipPath={`url(#${clipId})`}
+                          pointerEvents="none"
                         />
                       ) : isCharm ? (
                         <rect
@@ -436,8 +649,9 @@ export default function Builder({
                           y={y - previewItemSize / 2}
                           width={previewItemSize}
                           height={previewItemSize}
-                          rx="8"
+                          rx={previewItemSize * 0.24}
                           fill={color}
+                          pointerEvents="none"
                         />
                       ) : (
                         <circle
@@ -445,6 +659,7 @@ export default function Builder({
                           cy={y}
                           r={previewItemSize / 2}
                           fill={color}
+                          pointerEvents="none"
                         />
                       )}
 
@@ -454,10 +669,11 @@ export default function Builder({
                           y={y - previewItemSize / 2}
                           width={previewItemSize}
                           height={previewItemSize}
-                          rx="8"
+                          rx={previewItemSize * 0.24}
                           fill="none"
                           stroke="#6e665b"
                           strokeWidth="1.5"
+                          pointerEvents="none"
                         />
                       ) : (
                         <circle
@@ -467,8 +683,16 @@ export default function Builder({
                           fill="none"
                           stroke="#6e665b"
                           strokeWidth="1.5"
+                          pointerEvents="none"
                         />
                       )}
+
+                      <circle
+                        cx={x}
+                        cy={y}
+                        r={previewItemSize * 0.8}
+                        fill="transparent"
+                      />
                     </g>
                   );
                 })}
@@ -480,10 +704,12 @@ export default function Builder({
                 <p className="text-xs text-[#716c63]">Jumlah item</p>
                 <p className="mt-1 text-xl font-medium">{design.length}</p>
               </div>
+
               <div className="p-3 text-center">
                 <p className="text-xs text-[#716c63]">Item tambahan</p>
                 <p className="mt-1 text-xl font-medium">{extraCount}</p>
               </div>
+
               <div className="p-3 text-center">
                 <p className="text-xs text-[#716c63]">Total harga</p>
                 <p className="mt-1 text-sm font-medium sm:text-base">
@@ -507,6 +733,7 @@ export default function Builder({
                       ...prev,
                       [product.id]: item.id,
                     }));
+
                     setNotice("");
                   }}
                 >
@@ -519,6 +746,7 @@ export default function Builder({
           <div className={sectionStyle}>
             <div className="mb-4 flex items-center justify-between">
               <p className="text-sm font-medium">Material pilihan</p>
+
               <button
                 type="button"
                 onClick={resetDesign}
@@ -548,12 +776,14 @@ export default function Builder({
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-medium">{component.name}</p>
+
                       <p className="mt-1 text-xs text-[#716c63]">
                         {rule.default_quantity > 0
                           ? `Komposisi bawaan: ${rule.default_quantity} item`
                           : "Pilihan tambahan"}
                       </p>
                     </div>
+
                     <span className="text-xs text-[#716c63]">
                       {selected.length} dipilih
                     </span>
@@ -582,7 +812,9 @@ export default function Builder({
                                 item.variant.color_hex ?? "#e8dfd1",
                             }}
                           />
+
                           {item.variant.variant_name}
+
                           <span aria-hidden="true">×</span>
                         </button>
                       ))}
@@ -604,25 +836,30 @@ export default function Builder({
 
           {incompleteComponents.length > 0 && (
             <p className="border border-[#d8d3c9] bg-[#fbfaf7] p-3 text-sm text-[#716c63]">
-              Lengkapi komposisi bawaan sebelum melanjutkan pesanan.
+              Lengkapi komposisi bawaan sebelum melanjutkan pesanan
             </p>
           )}
 
           <CheckoutPanel
             batch={data.batch}
             productId={product.id}
+            productName={product.name}
             sizeId={size.id}
             items={design}
             components={productComponents}
+            basePrice={product.basePrice}
+            sizeAdjustment={size.priceAdjustment}
+            extraCount={extraCount}
             totalPrice={totalPrice}
             isLoggedIn={isLoggedIn}
           />
         </section>
 
-        <section className="space-y-5">
+        <section className="min-w-0 space-y-5">
           <div className={sectionStyle}>
             <div className="mb-4">
               <h2 className="font-serif text-2xl">Pilih material</h2>
+
               <p className="mt-1 text-sm text-[#716c63]">
                 Pilih model dan warna untuk setiap komponen
               </p>
@@ -652,13 +889,11 @@ export default function Builder({
             <div className="space-y-6">
               {visibleComponents.map((component) => {
                 const variants = getComponentVariants(component).filter(
-                  (variant) => {
-                    if (category === "all") return true;
-
-                    return data.materials
+                  (variant) =>
+                    category === "all" ||
+                    data.materials
                       .find((material) => material.id === variant.material_id)
-                      ?.category_ids.includes(category);
-                  }
+                      ?.category_ids.includes(category)
                 );
 
                 if (variants.length === 0) return null;
@@ -669,6 +904,7 @@ export default function Builder({
                       <h3 className="text-sm font-medium">
                         {component.name}
                       </h3>
+
                       <span className="text-xs text-[#716c63]">
                         {variants.length} pilihan
                       </span>
@@ -749,43 +985,6 @@ export default function Builder({
                 );
               })}
             </div>
-          </div>
-
-          <div className={sectionStyle}>
-            <h2 className="font-serif text-xl">Rincian harga</h2>
-
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-3">
-                <span className="text-[#716c63]">
-                  Harga dasar {product.name}
-                </span>
-                <span>{rupiah(product.basePrice)}</span>
-              </div>
-
-              {size.priceAdjustment !== 0 && (
-                <div className="flex justify-between gap-3">
-                  <span className="text-[#716c63]">Penyesuaian ukuran</span>
-                  <span>{rupiah(size.priceAdjustment)}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between gap-3">
-                <span className="text-[#716c63]">
-                  Item tambahan ({extraCount} × Rp700)
-                </span>
-                <span>{rupiah(extraCount * EXTRA_PRICE)}</span>
-              </div>
-
-              <div className="flex justify-between border-t border-[#dedbd3] pt-3 font-medium">
-                <span>Total</span>
-                <span>{rupiah(totalPrice)}</span>
-              </div>
-            </div>
-
-            <p className="mt-3 text-xs leading-5 text-[#716c63]">
-              Pilihan warna dan model material tidak mengubah harga dasar.
-              Biaya tambahan hanya berlaku untuk item di luar komposisi bawaan.
-            </p>
           </div>
         </section>
       </div>

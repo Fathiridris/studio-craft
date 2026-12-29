@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useTransition } from "react";
@@ -17,9 +16,13 @@ type SelectedItem = {
 type Props = {
   batch: Batch | null;
   productId: string;
+  productName: string;
   sizeId: string;
   items: SelectedItem[];
   components: ProductComponent[];
+  basePrice: number;
+  sizeAdjustment: number;
+  extraCount: number;
   totalPrice: number;
   isLoggedIn: boolean;
 };
@@ -27,9 +30,13 @@ type Props = {
 export default function CheckoutPanel({
   batch,
   productId,
+  productName,
   sizeId,
   items,
   components,
+  basePrice,
+  sizeAdjustment,
+  extraCount,
   totalPrice,
   isLoggedIn,
 }: Props) {
@@ -141,15 +148,15 @@ export default function CheckoutPanel({
   const field = "w-full border border-foreground px-3 py-2";
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3">
       {showLoginWarning && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-background border border-foreground p-6 max-w-md w-full text-center">
-            <h2 className="text-xl font-bold mb-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md border border-foreground bg-background p-6 text-center">
+            <h2 className="mb-4 text-xl font-bold">
               Kamu harus login terlebih dahulu untuk melanjutkan pemesanan
             </h2>
 
-            <div className="flex gap-4 justify-center">
+            <div className="flex justify-center gap-4">
               <button
                 type="button"
                 onClick={() => setShowLoginWarning(false)}
@@ -172,11 +179,54 @@ export default function CheckoutPanel({
 
       {!open ? (
         <>
+          <div className="border border-[#dedbd3] bg-[#fbfaf7] p-5 sm:p-6">
+            <h2 className="font-serif text-xl">Rincian harga</h2>
+
+            <div className="mt-4 space-y-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#716c63]">
+                  Harga dasar {productName}
+                </span>
+                <span className="shrink-0">{rupiah(basePrice)}</span>
+              </div>
+
+              {sizeAdjustment !== 0 && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-[#716c63]">
+                    Penyesuaian ukuran
+                  </span>
+                  <span className="shrink-0">
+                    {rupiah(sizeAdjustment)}
+                  </span>
+                </div>
+              )}
+
+              <div className="flex justify-between gap-3">
+                <span className="text-[#716c63]">
+                  Item tambahan ({extraCount} × Rp700)
+                </span>
+                <span className="shrink-0">
+                  {rupiah(extraCount * 700)}
+                </span>
+              </div>
+
+              <div className="flex justify-between border-t border-[#dedbd3] pt-3 font-medium">
+                <span>Total</span>
+                <span>{rupiah(totalPrice)}</span>
+              </div>
+            </div>
+
+            <p className="mt-3 text-xs leading-5 text-[#716c63]">
+              Pilihan warna dan model material tidak mengubah harga dasar.
+              Biaya tambahan hanya berlaku untuk item di luar komposisi bawaan.
+            </p>
+          </div>
+
           {!batch && (
-            <p role="status" className="border border-foreground p-2 text-sm">
-              Pre-order belum dibuka atau sudah ditutup. Kamu tetap bisa menyusun
-              rancangan dan menyimpannya. Nantikan informasi pembukaan pre-order
-              berikutnya.
+            <p role="status" className="border border-foreground p-3 text-sm">
+              Pre-order belum dibuka atau sudah ditutup. Kamu tetap bisa
+              menyusun rancangan dan menyimpannya. Nantikan informasi
+              pembukaan pre-order berikutnya.
             </p>
           )}
 
@@ -184,7 +234,7 @@ export default function CheckoutPanel({
             type="button"
             disabled={!batch || items.length === 0}
             onClick={handleContinue}
-            className="bg-foreground px-6 py-3 text-background disabled:opacity-40"
+            className="w-full bg-foreground px-6 py-3 text-background disabled:opacity-40"
           >
             Lanjut Pesan
           </button>
@@ -193,7 +243,7 @@ export default function CheckoutPanel({
             <button
               type="button"
               onClick={saveDraft}
-              className="border border-foreground px-6 py-3"
+              className="w-full border border-foreground px-6 py-3"
             >
               {draftSaved ? "Rancangan Tersimpan" : "Simpan Rancangan"}
             </button>

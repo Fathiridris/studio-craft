@@ -42,7 +42,7 @@ function MasukForm() {
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-[#716c63]">
               Masuk ke akunmu untuk melihat pesanan dan melanjutkan rangkaian
-              yang sudah dibuat.
+              yang sudah dibuat
             </p>
           </div>
 
@@ -51,7 +51,7 @@ function MasukForm() {
               role="status"
               className="mb-5 rounded-lg border border-[#cbd8c5] bg-[#edf1e9] px-4 py-3 text-sm text-[#526b50]"
             >
-              Password berhasil diganti. Silakan masuk dengan password baru.
+              Password berhasil diganti. Silakan masuk dengan password baru
             </p>
           )}
 
@@ -123,7 +123,7 @@ function MasukForm() {
         </section>
 
         <p className="mt-6 text-center text-xs text-[#716c63]">
-          Made with care, just for you.
+          Made with care, just for you
         </p>
       </div>
     </main>
