@@ -10,6 +10,7 @@ const navItems = [
   { href: "/admin/stok", label: "Kelola Stok" },
   { href: "/admin/katalog", label: "Kelola Katalog" },
   { href: "/admin/material", label: "Material" },
+  { href: "/admin/qris", label: "Pembayaran QRIS" },
   { href: "/admin/pelanggan", label: "Pelanggan" },
   { href: "/admin/password", label: "Ganti Password" },
 ];
