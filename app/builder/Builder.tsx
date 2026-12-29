@@ -112,6 +112,17 @@ export default function Builder({
 
   const design = designs[productId] ?? [];
 
+  const availableCategoryIds = new Set(
+    visibleComponents
+      .flatMap((component) => getComponentVariants(component))
+      .flatMap(
+        (variant) =>
+          data.materials.find((material) => material.id === variant.material_id)
+            ?.category_ids ?? []
+      )
+  );
+  const activeCategory = availableCategoryIds.has(category) ? category : "all";
+
   const size =
     product?.sizes.find((item) => item.id === sizeIds[productId]) ??
     product?.sizes[0];
@@ -896,17 +907,19 @@ export default function Builder({
             <div className="mb-5 flex flex-wrap gap-2">
               <button
                 type="button"
-                className={buttonStyle(category === "all")}
+                className={buttonStyle(activeCategory === "all")}
                 onClick={() => setCategory("all")}
               >
                 Semua
               </button>
 
-              {materialCategories.map((item) => (
+              {materialCategories
+                .filter((item) => availableCategoryIds.has(item.id))
+                .map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  className={buttonStyle(category === item.id)}
+                  className={buttonStyle(activeCategory === item.id)}
                   onClick={() => setCategory(item.id)}
                 >
                   {item.name}
@@ -918,10 +931,10 @@ export default function Builder({
               {visibleComponents.map((component) => {
                 const variants = getComponentVariants(component).filter(
                   (variant) =>
-                    category === "all" ||
+                    activeCategory === "all" ||
                     data.materials
                       .find((material) => material.id === variant.material_id)
-                      ?.category_ids.includes(category)
+                      ?.category_ids.includes(activeCategory)
                 );
 
                 if (variants.length === 0) return null;
