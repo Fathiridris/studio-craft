@@ -29,14 +29,14 @@ export default function ProofForm({ code }: { code: string }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-2">
       <label className="flex flex-col gap-1">
         Upload bukti bayar (JPG/PNG/WEBP, maks. 3 MB)
-        <input type="file" name="proof" accept="image/jpeg,image/png,image/webp" required className="border border-foreground p-2" />
+        <input type="file" name="proof" accept="image/jpeg,image/png,image/webp" required className="border border-[#dedbd3] bg-white p-2" />
       </label>
       {message && (
-        <p role="alert" className="border border-foreground p-2 text-sm">
+        <p role="alert" className="border border-[#dedbd3] bg-[#f4f1eb] p-3 text-sm">
           {message}
         </p>
       )}
-      <button type="submit" disabled={busy} className="bg-foreground px-4 py-2 text-background disabled:opacity-40">
+      <button type="submit" disabled={busy} className="bg-[#302d28] px-4 py-2 text-[#f7f5f0] transition-colors hover:bg-[#49443c] disabled:opacity-40">
         {busy ? "Mengupload..." : "Kirim Bukti Bayar"}
       </button>
     </form>

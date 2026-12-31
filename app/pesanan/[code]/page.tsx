@@ -33,16 +33,16 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   return (
     <div className="flex flex-col gap-6">
       <header>
-        <p className="text-sm text-muted">Kode pesanan</p>
-        <h1 className="text-4xl font-bold tracking-wider">{order.code}</h1>
-        <p className="mt-2 inline-block border border-foreground px-3 py-1">
+        <p className="text-xs font-medium uppercase tracking-[0.2em] text-[#987653]">Kode pesanan</p>
+        <h1 className="font-serif text-4xl tracking-wider">{order.code}</h1>
+        <p className="mt-3 inline-block border border-[#dedbd3] bg-[#fbfaf7] px-3 py-1 text-sm text-[#987653]">
           {statusLabel(order.status, order.proofRejected)}
         </p>
       </header>
 
       {waitingQris && settings && (
-        <section className="flex flex-col gap-3 border border-foreground p-4">
-          <h2 className="text-xl font-bold">Bayar dengan QRIS</h2>
+        <section className="flex flex-col gap-3 border border-[#dedbd3] bg-[#fbfaf7] p-5">
+          <h2 className="font-serif text-2xl">Bayar dengan QRIS</h2>
           <p>
             Total yang dibayar: <strong>{rupiah(order.totalPrice)}</strong>
           </p>
@@ -51,10 +51,10 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
             <img
               src={settings.qrisImageUrl}
               alt={`QRIS ${settings.merchantName}`}
-              className="w-64 max-w-full self-center border border-foreground"
+              className="w-64 max-w-full self-center border border-[#dedbd3]"
             />
           ) : (
-            <p className="border border-dashed border-foreground p-6 text-center text-sm">
+            <p className="border border-dashed border-[#dedbd3] p-6 text-center text-sm">
               QRIS belum dipasang oleh penjual. Hubungi penjual untuk pembayaran.
             </p>
           )}
@@ -65,7 +65,7 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
             </p>
           )}
           {order.lastRejectReason && (
-            <p className="border border-foreground p-2 text-sm">
+            <p className="border border-[#dedbd3] bg-[#f4f1eb] p-3 text-sm">
               Bukti bayar sebelumnya ditolak: {order.lastRejectReason}
             </p>
           )}
@@ -74,8 +74,8 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
       )}
 
       {waitingCash && (
-        <section className="flex flex-col gap-2 border border-foreground p-4">
-          <h2 className="text-xl font-bold">Bayar Tunai</h2>
+        <section className="flex flex-col gap-2 border border-[#dedbd3] bg-[#fbfaf7] p-5">
+          <h2 className="font-serif text-2xl">Bayar Tunai</h2>
           <p>
             Tunjukkan kode <strong>{order.code}</strong> ke penjual dan bayar{" "}
             <strong>{rupiah(order.totalPrice)}</strong> langsung.
@@ -90,19 +90,19 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
       )}
 
       {order.status === "pending_payment" && order.paidAt && (
-        <p className="border border-foreground p-4">
+        <p className="border border-[#dedbd3] bg-[#fbfaf7] p-5">
           Pembayaran tunai sudah diterima. Penjual akan memproses pesananmu.
         </p>
       )}
 
       {order.status === "awaiting_verification" && (
-        <p className="border border-foreground p-4">
+        <p className="border border-[#dedbd3] bg-[#fbfaf7] p-5">
           Bukti bayar sudah diterima. Penjual akan memverifikasinya
         </p>
       )}
 
       {(order.status === "expired" || order.status === "cancelled") && (
-        <p className="border border-foreground p-4">
+        <p className="border border-[#dedbd3] bg-[#fbfaf7] p-5">
           {order.status === "cancelled" && order.proofRejected
             ? "Bukti bayar ditolak penjual, jadi pesanan dibatalkan."
             : "Pesanan ini sudah tidak berlaku."}
@@ -112,12 +112,12 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
       )}
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold">Rincian</h2>
+        <h2 className="font-serif text-2xl">Rincian</h2>
         <p>
           {order.productName} - {order.sizeLabel} - {order.productQuantity} produk
         </p>
         {!inactive && (
-          <p className="border border-foreground p-2 text-sm">
+          <p className="border border-[#dedbd3] bg-[#f4f1eb] p-3 text-sm">
             Produk membutuhkan waktu maksimal 7 hari untuk dibuat.
             <br />
             Batas waktu pembuatan (dibuat + 7 hari): {formatDate(maxProductionAt)}.
@@ -132,18 +132,18 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
           {order.items.map((item) => (
             <li
               key={item.position}
-              className="flex items-center gap-3 border border-foreground p-3 text-sm"
+              className="flex items-center gap-3 border border-[#dedbd3] bg-[#fbfaf7] p-3 text-sm"
             >
               {item.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={item.imageUrl}
                   alt={item.name ?? "Material"}
-                  className="h-12 w-12 rounded border border-foreground object-cover"
+                  className="h-12 w-12 rounded border border-[#dedbd3] object-cover"
                 />
               ) : (
                 <span
-                  className="h-10 w-10 shrink-0 rounded-full border border-foreground"
+                  className="h-10 w-10 shrink-0 rounded-full border border-[#dedbd3]"
                   style={{ backgroundColor: item.colorHex ?? "#ffffff" }}
                 />
               )}
@@ -186,10 +186,12 @@ export default function OrderPage({
   params: Promise<{ code: string }>;
 }) {
   return (
-    <main className="mx-auto max-w-2xl p-4 md:p-8">
+    <main className="min-h-screen bg-[#f7f5f0] text-[#302d28]">
+      <div className="mx-auto max-w-2xl p-5 md:p-10">
       <Suspense fallback={<p>Memuat...</p>}>
         <OrderView params={params} />
       </Suspense>
+      </div>
     </main>
   );
 }
