@@ -9,5 +9,4 @@ try {
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
   }
 } catch {
-  // .env.local tidak ada — test database akan dilewati/digagalkan oleh dirinya sendiri.
 }

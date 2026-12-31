@@ -25,6 +25,7 @@ type Props = {
   extraCount: number;
   totalPrice: number;
   isLoggedIn: boolean;
+  incomplete: boolean;
 };
 
 export default function CheckoutPanel({
@@ -39,6 +40,7 @@ export default function CheckoutPanel({
   extraCount,
   totalPrice,
   isLoggedIn,
+  incomplete,
 }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -232,7 +234,7 @@ export default function CheckoutPanel({
 
           <button
             type="button"
-            disabled={!batch || items.length === 0}
+            disabled={!batch || items.length === 0 || incomplete}
             onClick={handleContinue}
             className="w-full bg-foreground px-6 py-3 text-background disabled:opacity-40"
           >
@@ -324,7 +326,7 @@ export default function CheckoutPanel({
           <div className="flex gap-2">
             <button
               type="submit"
-              disabled={pending}
+              disabled={pending || incomplete}
               className="flex-1 bg-foreground px-6 py-3 text-background disabled:opacity-40"
             >
               {pending ? "memproses..." : `Buat Pesanan (${rupiah(totalPrice)})`}

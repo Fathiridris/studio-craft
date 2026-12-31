@@ -283,7 +283,7 @@ async function OrderDetailView({
         )}
 
         <div className="mt-5 space-y-2 border-t border-[#dedbd3] pt-4 text-sm">
-          {o.expires_at && s === "pending_payment" && (
+          {o.expires_at && s === "pending_payment" && !o.paid_at && (
             <p>
               <span className={muted}>Batas pembayaran: </span>
               {formatDateTime(new Date(o.expires_at).toISOString())}

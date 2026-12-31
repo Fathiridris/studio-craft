@@ -82,6 +82,14 @@ async function explainError(e: unknown): Promise<string> {
     return "Pre-order sedang tidak dibuka.";
   }
 
+  if (msg.startsWith("COMPONENT_MIN_NOT_MET")) {
+    return "Komposisi bawaan belum lengkap. Periksa kembali pilihan bahanmu.";
+  }
+
+  if (msg.startsWith("COMPONENT_MAX_EXCEEDED")) {
+    return "Jumlah salah satu bahan melebihi batas. Kurangi pilihanmu.";
+  }
+
   if (msg.startsWith("CAPACITY_EXCEEDED")) {
     return "Rangkaian melebihi kapasitas ukuran yang dipilih.";
   }

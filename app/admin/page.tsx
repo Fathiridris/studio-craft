@@ -175,7 +175,6 @@ export default async function AdminDashboard() {
           </nav>
 
           <div className="mt-auto border-t border-[#dedbd3] pt-5">
-            <p className="text-sm font-medium">{admin.full_name}</p>
             <p className="mt-1 text-xs text-[#716c63]">Administrator</p>
             <form action={logout} className="mt-4">
               <button className="w-full border border-[#d8d3c9] px-4 py-2 text-sm transition-colors hover:border-[#302d28]">
@@ -200,10 +199,6 @@ export default async function AdminDashboard() {
                   Keluar
                 </button>
               </form>
-
-              <p className="hidden text-sm text-[#716c63] lg:block">
-                Halo, {admin.full_name}
-              </p>
             </div>
 
             <nav className="mt-4 flex gap-2 overflow-x-auto pb-1 lg:hidden">

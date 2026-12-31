@@ -90,6 +90,7 @@ export async function getOrderByCode(
        o.total_price,
        o.product_quantity,
        o.expires_at,
+       o.paid_at,
        o.created_at,
        pb.name AS batch_name,
        to_char(pb.estimated_ready_at, 'YYYY-MM-DD') AS estimated_ready_at,
@@ -148,6 +149,7 @@ export async function getOrderByCode(
       ? new Date(order.expires_at).toISOString()
       : null,
     createdAt: new Date(order.created_at).toISOString(),
+    paidAt: order.paid_at ? new Date(order.paid_at).toISOString() : null,
     batchName: order.batch_name,
     estimatedReadyAt: order.estimated_ready_at,
     productName: order.product_name,

@@ -891,6 +891,7 @@ export default function Builder({
             extraCount={extraCount}
             totalPrice={totalPrice}
             isLoggedIn={isLoggedIn}
+            incomplete={incompleteComponents.length > 0}
           />
         </section>
 

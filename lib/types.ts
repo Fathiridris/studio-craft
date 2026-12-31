@@ -98,6 +98,7 @@ export type OrderDetail = {
   paymentMethod: "cash" | "qris";
   totalPrice: number;
   productQuantity: number;
+  paidAt: string | null;
   expiresAt: string | null;
   createdAt: string;
   batchName: string;

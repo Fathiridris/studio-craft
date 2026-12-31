@@ -20,7 +20,10 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
   const waitingQris =
     order.paymentMethod === "qris" && order.status === "pending_payment";
   const waitingCash =
-    order.paymentMethod === "cash" && order.status === "pending_payment";
+    order.paymentMethod === "cash" &&
+    order.status === "pending_payment" &&
+    !order.paidAt;
+  const inactive = order.status === "expired" || order.status === "cancelled";
   const settings = waitingQris ? await getPaymentSettings() : null;
 
   const maxProductionAt = new Date(
@@ -86,6 +89,12 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
         </section>
       )}
 
+      {order.status === "pending_payment" && order.paidAt && (
+        <p className="border border-foreground p-4">
+          Pembayaran tunai sudah diterima. Penjual akan memproses pesananmu.
+        </p>
+      )}
+
       {order.status === "awaiting_verification" && (
         <p className="border border-foreground p-4">
           Bukti bayar sudah diterima. Penjual akan memverifikasinya
@@ -107,11 +116,13 @@ async function OrderView({ params }: { params: Promise<{ code: string }> }) {
         <p>
           {order.productName} - {order.sizeLabel} - {order.productQuantity} produk
         </p>
-        <p className="border border-foreground p-2 text-sm">
-          Produk membutuhkan waktu maksimal 7 hari untuk dibuat.
-          <br />
-          Batas waktu pembuatan (dibuat + 7 hari): {formatDate(maxProductionAt)}.
-        </p>
+        {!inactive && (
+          <p className="border border-foreground p-2 text-sm">
+            Produk membutuhkan waktu maksimal 7 hari untuk dibuat.
+            <br />
+            Batas waktu pembuatan (dibuat + 7 hari): {formatDate(maxProductionAt)}.
+          </p>
+        )}
         <p>
           Total: <strong>{rupiah(order.totalPrice)}</strong> (
           {order.paymentMethod === "qris" ? "QRIS" : "Tunai"})

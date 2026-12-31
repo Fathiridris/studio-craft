@@ -134,6 +134,7 @@ export default async function AdminStockPage() {
                             type="number"
                             name="qty"
                             min="1"
+                            max={bead.stock_qty}
                             defaultValue="1"
                             required
                             aria-label={`Jumlah pengurangan stok ${bead.name}`}
