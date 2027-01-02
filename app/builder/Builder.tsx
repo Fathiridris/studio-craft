@@ -11,6 +11,14 @@ import {
   loadBuilderDraft,
   saveBuilderDraft,
 } from "@/lib/builder-draft";
+import {
+  CORD_CANVAS,
+  CORD_GEOMETRY,
+  MAX_EXTRA_ITEMS,
+  frontAngles,
+  itemWidthMm,
+  maxForComponent,
+} from "@/lib/builder-rules";
 import CheckoutPanel from "./CheckoutPanel";
 
 const rupiah = (value: number) =>
@@ -19,6 +27,11 @@ const rupiah = (value: number) =>
 const EXTRA_PRICE = 700;
 const PREVIEW_CENTER = 200;
 const BASE_RADIUS = 108.75;
+// Ruang ekstra di sekeliling gelang untuk charm yang menggantung di luar.
+const VIEW_PAD = 45;
+// Jari-jari lingkaran bila memakai gambar tali dasar.
+const CORD_IMAGE_RADIUS = 125;
+const VIEW_SIZE = PREVIEW_CENTER * 2 + VIEW_PAD * 2;
 
 type SelectedItem = {
   componentId: string;
@@ -225,10 +238,18 @@ export default function Builder({
     const currentCount = getSelectedCount(component.id);
     const rule = getComponentRule(component);
     const baseCount = rule.default_quantity;
-    const maxCount = rule.max_selected > 0 ? rule.max_selected : baseCount + 5;
+    const isBracelet = product?.code === "bracelet";
+    const maxCount = isBracelet
+      ? maxForComponent(component.component_key, baseCount, rule.max_selected)
+      : rule.max_selected > 0
+        ? rule.max_selected
+        : baseCount + 5;
     const isCord = getCordLayer(component) >= 0;
 
-    if (isCord && currentCount > 0 && currentCount >= baseCount) {
+    const isSingleChoice =
+      isCord || (isBracelet && component.component_key === "cord_stopper");
+
+    if (isSingleChoice && currentCount > 0 && currentCount >= baseCount) {
       if (
         design.some(
           (item) =>
@@ -268,6 +289,11 @@ export default function Builder({
     }
 
     if (currentCount >= baseCount) {
+      if (isBracelet && extraCount >= MAX_EXTRA_ITEMS) {
+        setNotice(`Maksimal ${MAX_EXTRA_ITEMS} item tambahan per gelang`);
+        return;
+      }
+
       const confirmed = window.confirm(
         `Tambahkan ${variant.variant_name} sebagai item tambahan?\n\nBiaya tambahan: ${rupiah(EXTRA_PRICE)}`
       );
@@ -377,9 +403,23 @@ export default function Builder({
         getCordLayer(a.component) - getCordLayer(b.component)
     );
 
+  // Di gelang, komponen cord_stopper berisi simpul pengatur di bagian atas.
+  const adjuster =
+    product.code === "bracelet"
+      ? selectedVariants.find(
+          (item) => item.component.component_key === "cord_stopper"
+        )
+      : undefined;
+
   const previewItems = selectedVariants.filter(
-    (item) => getCordLayer(item.component) < 0
+    (item) => getCordLayer(item.component) < 0 && item !== adjuster
   );
+
+  const cordImage = cordItems.find(
+    (item) => item.variant.image_url && CORD_GEOMETRY[item.variant.image_url]
+  )?.variant.image_url;
+  const cordShape = cordImage ? CORD_GEOMETRY[cordImage] : null;
+  const cordScale = cordShape ? CORD_IMAGE_RADIUS / cordShape.rx : 1;
 
   const requiredComponents = visibleComponents.filter(
     (component) => component.is_required
@@ -411,34 +451,41 @@ export default function Builder({
   const previewRadius = BASE_RADIUS * sizeScale;
   const previewRadiusX = (isVertical ? 65 : BASE_RADIUS) * sizeScale;
   const previewRadiusY = (isVertical ? 105 : BASE_RADIUS) * sizeScale;
-  const previewItemSize = Math.max(30, 34 * sizeScale);
 
-  const ringRadiusX = isVertical ? previewRadiusX : previewRadius;
-  const ringRadiusY = isVertical ? previewRadiusY : previewRadius;
+  const ringRadiusX = cordShape
+    ? CORD_IMAGE_RADIUS
+    : isVertical
+      ? previewRadiusX
+      : previewRadius;
+  const ringRadiusY = cordShape
+    ? cordShape.ry * cordScale
+    : isVertical
+      ? previewRadiusY
+      : previewRadius;
 
   const currentPositions = previewPositions[activeProductId] ?? {};
 
-  function getItemPosition(
-    itemIndex: number,
-    positionIndex: number,
-    total: number
-  ) {
+  // Skala nyata: keliling lingkaran preview = panjang gelang (mm).
+  const pxPerMm =
+    (2 * Math.PI * Math.sqrt((ringRadiusX ** 2 + ringRadiusY ** 2) / 2)) /
+    (size.lengthMm || 160);
+
+  const previewSizes = previewItems.map((item) => ({
+    componentKey: item.component.component_key,
+    widthPx:
+      itemWidthMm(item.component.component_key, item.variant.width_mm) *
+      pxPerMm,
+  }));
+
+  const defaultAngles = frontAngles(previewSizes, ringRadiusX);
+
+  function getItemPosition(itemIndex: number, previewIndex: number) {
     const saved = currentPositions[itemIndex];
-
-    if (saved) {
-      return {
-        x: PREVIEW_CENTER + saved.x * ringRadiusX,
-        y: PREVIEW_CENTER + saved.y * ringRadiusY,
-      };
-    }
-
-    const angle =
-      -Math.PI / 2 +
-      (positionIndex / Math.max(total, 1)) * Math.PI * 2;
+    const angle = defaultAngles[previewIndex];
 
     return {
-      x: PREVIEW_CENTER + ringRadiusX * Math.cos(angle),
-      y: PREVIEW_CENTER + ringRadiusY * Math.sin(angle),
+      x: PREVIEW_CENTER + ringRadiusX * (saved?.x ?? Math.cos(angle)),
+      y: PREVIEW_CENTER + ringRadiusY * (saved?.y ?? Math.sin(angle)),
     };
   }
 
@@ -470,8 +517,10 @@ export default function Builder({
 
     if (!rect.width || !rect.height) return;
 
-    const svgX = ((event.clientX - rect.left) / rect.width) * 400;
-    const svgY = ((event.clientY - rect.top) / rect.height) * 400;
+    const svgX =
+      ((event.clientX - rect.left) / rect.width) * VIEW_SIZE - VIEW_PAD;
+    const svgY =
+      ((event.clientY - rect.top) / rect.height) * VIEW_SIZE - VIEW_PAD;
 
     let normalizedX = (svgX - PREVIEW_CENTER) / ringRadiusX;
     let normalizedY = (svgY - PREVIEW_CENTER) / ringRadiusY;
@@ -566,12 +615,20 @@ export default function Builder({
             <div className="flex justify-center overflow-hidden bg-[#f1eee7] p-3">
               <svg
                 ref={previewRef}
-                viewBox="0 0 400 400"
+                viewBox={`${-VIEW_PAD} ${-VIEW_PAD} ${VIEW_SIZE} ${VIEW_SIZE}`}
                 className="aspect-square h-auto w-full max-w-[400px] touch-none select-none"
                 role="img"
                 aria-label="Pratinjau material pilihan"
               >
-                {cordItems.length === 0 ? (
+                {cordShape && cordImage ? (
+                  <image
+                    href={cordImage}
+                    x={PREVIEW_CENTER - cordShape.cx * cordScale}
+                    y={PREVIEW_CENTER - cordShape.cy * cordScale}
+                    width={CORD_CANVAS.width * cordScale}
+                    height={CORD_CANVAS.height * cordScale}
+                  />
+                ) : cordItems.length === 0 ? (
                   isVertical ? (
                     <ellipse
                       cx={PREVIEW_CENTER}
@@ -626,19 +683,29 @@ export default function Builder({
                   })
                 )}
 
+                {adjuster?.variant.image_url && (
+                  // Gambar simpul berdiri tegak, diputar agar mendatar.
+                  <image
+                    href={adjuster.variant.image_url}
+                    x={PREVIEW_CENTER - ringRadiusX * 0.18}
+                    y={PREVIEW_CENTER - ringRadiusY - ringRadiusX * 0.32}
+                    width={ringRadiusX * 0.36}
+                    height={ringRadiusX * 0.64}
+                    preserveAspectRatio="none"
+                    transform={`rotate(90 ${PREVIEW_CENTER} ${PREVIEW_CENTER - ringRadiusY})`}
+                  />
+                )}
+
                 {previewItems.map((item, previewIndex) => {
-                  const position = getItemPosition(
-                    item.index,
-                    previewIndex,
-                    previewItems.length
-                  );
-
-                  const { x, y } = position;
+                  let { x, y } = getItemPosition(item.index, previewIndex);
+                  const width = previewSizes[previewIndex].widthPx;
                   const color = item.variant.color_hex ?? "#e8dfd1";
-                  const isCharm =
-                    item.component.component_key.includes("charm");
 
-                  const clipId = `preview-material-${item.index}`;
+                  // Charm menggantung di sisi luar gelang.
+                  if (item.component.component_key === "charm") {
+                    x += ((x - PREVIEW_CENTER) / ringRadiusX) * width * 0.7;
+                    y += ((y - PREVIEW_CENTER) / ringRadiusY) * width * 0.7;
+                  }
 
                   return (
                     <g
@@ -651,77 +718,22 @@ export default function Builder({
                       onPointerCancel={stopDragging}
                       className="cursor-grab active:cursor-grabbing"
                     >
-                      <defs>
-                        <clipPath id={clipId}>
-                          {isCharm ? (
-                            <rect
-                              x={x - previewItemSize / 2}
-                              y={y - previewItemSize / 2}
-                              width={previewItemSize}
-                              height={previewItemSize}
-                              rx={previewItemSize * 0.24}
-                            />
-                          ) : (
-                            <circle
-                              cx={x}
-                              cy={y}
-                              r={previewItemSize / 2}
-                            />
-                          )}
-                        </clipPath>
-                      </defs>
-
                       {item.variant.image_url ? (
                         <image
                           href={item.variant.image_url}
-                          x={x - previewItemSize / 2}
-                          y={y - previewItemSize / 2}
-                          width={previewItemSize}
-                          height={previewItemSize}
-                          preserveAspectRatio="xMidYMid slice"
-                          clipPath={`url(#${clipId})`}
-                          pointerEvents="none"
-                        />
-                      ) : isCharm ? (
-                        <rect
-                          x={x - previewItemSize / 2}
-                          y={y - previewItemSize / 2}
-                          width={previewItemSize}
-                          height={previewItemSize}
-                          rx={previewItemSize * 0.24}
-                          fill={color}
+                          x={x - width / 2}
+                          y={y - width / 2}
+                          width={width}
+                          height={width}
+                          preserveAspectRatio="xMidYMid meet"
                           pointerEvents="none"
                         />
                       ) : (
                         <circle
                           cx={x}
                           cy={y}
-                          r={previewItemSize / 2}
+                          r={width / 2}
                           fill={color}
-                          pointerEvents="none"
-                        />
-                      )}
-
-                      {isCharm ? (
-                        <rect
-                          x={x - previewItemSize / 2}
-                          y={y - previewItemSize / 2}
-                          width={previewItemSize}
-                          height={previewItemSize}
-                          rx={previewItemSize * 0.24}
-                          fill="none"
-                          stroke="#6e665b"
-                          strokeWidth="1.5"
-                          pointerEvents="none"
-                        />
-                      ) : (
-                        <circle
-                          cx={x}
-                          cy={y}
-                          r={previewItemSize / 2}
-                          fill="none"
-                          stroke="#6e665b"
-                          strokeWidth="1.5"
                           pointerEvents="none"
                         />
                       )}
@@ -729,7 +741,7 @@ export default function Builder({
                       <circle
                         cx={x}
                         cy={y}
-                        r={previewItemSize * 0.8}
+                        r={Math.max(18, width / 2)}
                         fill="transparent"
                       />
                     </g>
