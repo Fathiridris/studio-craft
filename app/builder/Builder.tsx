@@ -21,6 +21,7 @@ import {
   CORD_GEOMETRY,
   MAX_EXTRA_ITEMS,
   frontAngles,
+  isCombination,
   itemWidthMm,
   maxForComponent,
 } from "@/lib/builder-rules";
@@ -261,6 +262,19 @@ export default function Builder({
       isCord ||
       (isBracelet &&
         ["cord_stopper", "cord_kombinasi"].includes(component.component_key));
+
+    // Tali kombinasi maksimal 1 per gelang, termasuk tali pengatur.
+    if (
+      isCombination(variant.image_url) &&
+      design.some(
+        (item) =>
+          item.componentId !== component.id &&
+          isCombination(variantMap.get(item.variantId)?.image_url ?? null)
+      )
+    ) {
+      setNotice("Tali kombinasi maksimal 1 per gelang");
+      return;
+    }
 
     if (isSingleChoice && currentCount > 0 && currentCount >= baseCount) {
       if (
@@ -813,13 +827,14 @@ export default function Builder({
                 </g>
 
                 {adjuster?.variant.image_url && (
-                  // Gambar simpul berdiri tegak, diputar agar mendatar.
+                  // Tali pengatur: gambar berdiri tegak, diputar agar mendatar.
+                  // Ukurannya sekitar dua kali tebal anyaman depan.
                   <image
                     href={adjuster.variant.image_url}
-                    x={PREVIEW_CENTER - ringRadiusX * 0.18}
-                    y={PREVIEW_CENTER - ringRadiusY - ringRadiusX * 0.32}
-                    width={ringRadiusX * 0.36}
-                    height={ringRadiusX * 0.64}
+                    x={PREVIEW_CENTER - ringRadiusX * 0.24}
+                    y={PREVIEW_CENTER - ringRadiusY - ringRadiusX * 0.39}
+                    width={ringRadiusX * 0.48}
+                    height={ringRadiusX * 0.78}
                     preserveAspectRatio="none"
                     transform={`rotate(90 ${PREVIEW_CENTER} ${PREVIEW_CENTER - ringRadiusY})`}
                   />
