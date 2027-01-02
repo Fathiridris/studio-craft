@@ -26,6 +26,7 @@ import {
   maxForComponent,
 } from "@/lib/builder-rules";
 import CheckoutPanel from "./CheckoutPanel";
+import KeychainPreview from "./KeychainPreview";
 
 const rupiah = (value: number) =>
   "Rp " + new Intl.NumberFormat("id-ID").format(value);
@@ -260,6 +261,7 @@ export default function Builder({
 
     const isSingleChoice =
       isCord ||
+      product?.code === "keychain" ||
       (isBracelet &&
         ["cord_stopper", "cord_kombinasi"].includes(component.component_key));
 
@@ -662,6 +664,11 @@ export default function Builder({
     dragRef.current = null;
   }
 
+  // Keychain: satu tali, satu anyaman, satu charm.
+  const keychainImage = (key: string) =>
+    selectedVariants.find((item) => item.component.component_key === key)
+      ?.variant.image_url;
+
   return (
     <div className="space-y-8">
       <header className="border-b border-[#dedbd3] pb-6">
@@ -705,7 +712,9 @@ export default function Builder({
               <div>
                 <p className="font-medium">Pratinjau rangkaian</p>
                 <p className="mt-1 text-xs text-[#716c63]">
-                  Geser material untuk mengatur posisinya
+                  {product.code === "keychain"
+                    ? "Pilih tali, anyaman, dan charm"
+                    : "Geser material untuk mengatur posisinya"}
                 </p>
               </div>
 
@@ -715,183 +724,191 @@ export default function Builder({
             </div>
 
             <div className="flex justify-center overflow-hidden bg-[#f1eee7] p-3">
-              <svg
-                ref={previewRef}
-                viewBox={`${-VIEW_PAD} ${-VIEW_PAD} ${VIEW_SIZE} ${VIEW_SIZE}`}
-                className="aspect-square h-auto w-full max-w-[400px] touch-none select-none"
-                role="img"
-                aria-label="Pratinjau material pilihan"
-              >
-                {cordShape && cordImage ? (
-                  <image
-                    href={cordImage}
-                    x={PREVIEW_CENTER - cordShape.cx * cordScale}
-                    y={PREVIEW_CENTER - cordShape.cy * cordScale}
-                    width={CORD_CANVAS.width * cordScale}
-                    height={CORD_CANVAS.height * cordScale}
-                  />
-                ) : cordItems.every(
-                    (item) =>
-                      item === sideKnot || item === bigCord || item === combination
-                  ) ? (
-                  isVertical ? (
-                    <ellipse
-                      cx={PREVIEW_CENTER}
-                      cy={PREVIEW_CENTER}
-                      rx={previewRadiusX}
-                      ry={previewRadiusY}
-                      fill="none"
-                      stroke="#9b9488"
-                      strokeWidth="4"
-                      strokeOpacity="0.65"
+              {product.code === "keychain" ? (
+                <KeychainPreview
+                  cord={keychainImage("cord")}
+                  braid={keychainImage("braid")}
+                  charm={keychainImage("charm")}
+                />
+              ) : (
+                <svg
+                  ref={previewRef}
+                  viewBox={`${-VIEW_PAD} ${-VIEW_PAD} ${VIEW_SIZE} ${VIEW_SIZE}`}
+                  className="aspect-square h-auto w-full max-w-[400px] touch-none select-none"
+                  role="img"
+                  aria-label="Pratinjau material pilihan"
+                >
+                  {cordShape && cordImage ? (
+                    <image
+                      href={cordImage}
+                      x={PREVIEW_CENTER - cordShape.cx * cordScale}
+                      y={PREVIEW_CENTER - cordShape.cy * cordScale}
+                      width={CORD_CANVAS.width * cordScale}
+                      height={CORD_CANVAS.height * cordScale}
                     />
-                  ) : (
-                    <circle
-                      cx={PREVIEW_CENTER}
-                      cy={PREVIEW_CENTER}
-                      r={previewRadius}
-                      fill="none"
-                      stroke="#9b9488"
-                      strokeWidth="4"
-                      strokeOpacity="0.65"
-                    />
-                  )
-                ) : (
-                  cordItems.map((item, layerIndex) => {
-                    const offset = layerIndex * 5;
-                    const color = item.variant.color_hex ?? "#9b9488";
-
-                    return isVertical ? (
+                  ) : cordItems.every(
+                      (item) =>
+                        item === sideKnot || item === bigCord || item === combination
+                    ) ? (
+                    isVertical ? (
                       <ellipse
-                        key={`${item.variantId}-${item.index}`}
                         cx={PREVIEW_CENTER}
                         cy={PREVIEW_CENTER}
-                        rx={previewRadiusX + offset}
-                        ry={previewRadiusY + offset}
+                        rx={previewRadiusX}
+                        ry={previewRadiusY}
                         fill="none"
-                        stroke={color}
+                        stroke="#9b9488"
                         strokeWidth="4"
-                        strokeLinecap="round"
+                        strokeOpacity="0.65"
                       />
                     ) : (
                       <circle
-                        key={`${item.variantId}-${item.index}`}
                         cx={PREVIEW_CENTER}
                         cy={PREVIEW_CENTER}
-                        r={previewRadius + offset}
+                        r={previewRadius}
                         fill="none"
-                        stroke={color}
+                        stroke="#9b9488"
                         strokeWidth="4"
-                        strokeLinecap="round"
+                        strokeOpacity="0.65"
                       />
-                    );
-                  })
-                )}
+                    )
+                  ) : (
+                    cordItems.map((item, layerIndex) => {
+                      const offset = layerIndex * 5;
+                      const color = item.variant.color_hex ?? "#9b9488";
 
-                <g
-                  className="cursor-grab active:cursor-grabbing"
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    slidingRef.current = event.pointerId;
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                  }}
-                  onPointerMove={slideFront}
-                  onPointerUp={() => (slidingRef.current = null)}
-                  onPointerCancel={() => (slidingRef.current = null)}
-                >
-                  {braid?.variant.image_url &&
-                    Array.from({ length: BRAID_SEGMENTS }, (_, i) => {
-                      const step = (BRAID_HALF * 2) / BRAID_SEGMENTS;
-                      const isEnd = i < 2 || i >= BRAID_SEGMENTS - 2;
-                      const url =
-                        (isEnd && braidEnd?.variant.image_url) ||
-                        braid.variant.image_url!;
-
-                      return segment(
-                        `braid-${i}`,
-                        url,
-                        -BRAID_HALF + step * (i + 0.5),
-                        step * ringRadiusX * 1.18
-                      );
-                    })}
-
-                  {sideKnot?.variant.image_url &&
-                    [-1, 1].map((side) =>
-                      segment(
-                        `side-${side}`,
-                        sideKnot.variant.image_url!,
-                        side * SIDE_KNOT_CENTER,
-                        ringRadiusX * 0.54
-                      )
-                    )}
-                </g>
-
-                {adjuster?.variant.image_url && (
-                  // Tali pengatur: gambar berdiri tegak, diputar agar mendatar.
-                  // Ukurannya sekitar dua kali tebal anyaman depan.
-                  <image
-                    href={adjuster.variant.image_url}
-                    x={PREVIEW_CENTER - ringRadiusX * 0.24}
-                    y={PREVIEW_CENTER - ringRadiusY - ringRadiusX * 0.39}
-                    width={ringRadiusX * 0.48}
-                    height={ringRadiusX * 0.78}
-                    preserveAspectRatio="none"
-                    transform={`rotate(90 ${PREVIEW_CENTER} ${PREVIEW_CENTER - ringRadiusY})`}
-                  />
-                )}
-
-                {previewItems.map((item, previewIndex) => {
-                  let { x, y } = getItemPosition(item.index, previewIndex);
-                  const width = previewSizes[previewIndex].widthPx;
-                  const color = item.variant.color_hex ?? "#e8dfd1";
-
-                  // Charm menggantung di sisi luar gelang.
-                  if (item.component.component_key === "charm") {
-                    x += ((x - PREVIEW_CENTER) / ringRadiusX) * width * 0.7;
-                    y += ((y - PREVIEW_CENTER) / ringRadiusY) * width * 0.7;
-                  }
-
-                  return (
-                    <g
-                      key={`${item.variantId}-${item.index}`}
-                      onPointerDown={(event) =>
-                        startDragging(item.index, event)
-                      }
-                      onPointerMove={moveItem}
-                      onPointerUp={stopDragging}
-                      onPointerCancel={stopDragging}
-                      className="cursor-grab active:cursor-grabbing"
-                    >
-                      {item.variant.image_url ? (
-                        <image
-                          href={item.variant.image_url}
-                          x={x - width / 2}
-                          y={y - width / 2}
-                          width={width}
-                          height={width}
-                          preserveAspectRatio="xMidYMid meet"
-                          pointerEvents="none"
+                      return isVertical ? (
+                        <ellipse
+                          key={`${item.variantId}-${item.index}`}
+                          cx={PREVIEW_CENTER}
+                          cy={PREVIEW_CENTER}
+                          rx={previewRadiusX + offset}
+                          ry={previewRadiusY + offset}
+                          fill="none"
+                          stroke={color}
+                          strokeWidth="4"
+                          strokeLinecap="round"
                         />
                       ) : (
                         <circle
+                          key={`${item.variantId}-${item.index}`}
+                          cx={PREVIEW_CENTER}
+                          cy={PREVIEW_CENTER}
+                          r={previewRadius + offset}
+                          fill="none"
+                          stroke={color}
+                          strokeWidth="4"
+                          strokeLinecap="round"
+                        />
+                      );
+                    })
+                  )}
+
+                  <g
+                    className="cursor-grab active:cursor-grabbing"
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      slidingRef.current = event.pointerId;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                    }}
+                    onPointerMove={slideFront}
+                    onPointerUp={() => (slidingRef.current = null)}
+                    onPointerCancel={() => (slidingRef.current = null)}
+                  >
+                    {braid?.variant.image_url &&
+                      Array.from({ length: BRAID_SEGMENTS }, (_, i) => {
+                        const step = (BRAID_HALF * 2) / BRAID_SEGMENTS;
+                        const isEnd = i < 2 || i >= BRAID_SEGMENTS - 2;
+                        const url =
+                          (isEnd && braidEnd?.variant.image_url) ||
+                          braid.variant.image_url!;
+
+                        return segment(
+                          `braid-${i}`,
+                          url,
+                          -BRAID_HALF + step * (i + 0.5),
+                          step * ringRadiusX * 1.18
+                        );
+                      })}
+
+                    {sideKnot?.variant.image_url &&
+                      [-1, 1].map((side) =>
+                        segment(
+                          `side-${side}`,
+                          sideKnot.variant.image_url!,
+                          side * SIDE_KNOT_CENTER,
+                          ringRadiusX * 0.54
+                        )
+                      )}
+                  </g>
+
+                  {adjuster?.variant.image_url && (
+                    // Tali pengatur: gambar berdiri tegak, diputar agar mendatar.
+                    // Ukurannya sekitar dua kali tebal anyaman depan.
+                    <image
+                      href={adjuster.variant.image_url}
+                      x={PREVIEW_CENTER - ringRadiusX * 0.24}
+                      y={PREVIEW_CENTER - ringRadiusY - ringRadiusX * 0.39}
+                      width={ringRadiusX * 0.48}
+                      height={ringRadiusX * 0.78}
+                      preserveAspectRatio="none"
+                      transform={`rotate(90 ${PREVIEW_CENTER} ${PREVIEW_CENTER - ringRadiusY})`}
+                    />
+                  )}
+
+                  {previewItems.map((item, previewIndex) => {
+                    let { x, y } = getItemPosition(item.index, previewIndex);
+                    const width = previewSizes[previewIndex].widthPx;
+                    const color = item.variant.color_hex ?? "#e8dfd1";
+
+                    // Charm menggantung di sisi luar gelang.
+                    if (item.component.component_key === "charm") {
+                      x += ((x - PREVIEW_CENTER) / ringRadiusX) * width * 0.7;
+                      y += ((y - PREVIEW_CENTER) / ringRadiusY) * width * 0.7;
+                    }
+
+                    return (
+                      <g
+                        key={`${item.variantId}-${item.index}`}
+                        onPointerDown={(event) =>
+                          startDragging(item.index, event)
+                        }
+                        onPointerMove={moveItem}
+                        onPointerUp={stopDragging}
+                        onPointerCancel={stopDragging}
+                        className="cursor-grab active:cursor-grabbing"
+                      >
+                        {item.variant.image_url ? (
+                          <image
+                            href={item.variant.image_url}
+                            x={x - width / 2}
+                            y={y - width / 2}
+                            width={width}
+                            height={width}
+                            preserveAspectRatio="xMidYMid meet"
+                            pointerEvents="none"
+                          />
+                        ) : (
+                          <circle
+                            cx={x}
+                            cy={y}
+                            r={width / 2}
+                            fill={color}
+                            pointerEvents="none"
+                          />
+                        )}
+
+                        <circle
                           cx={x}
                           cy={y}
-                          r={width / 2}
-                          fill={color}
-                          pointerEvents="none"
+                          r={Math.max(18, width / 2)}
+                          fill="transparent"
                         />
-                      )}
-
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={Math.max(18, width / 2)}
-                        fill="transparent"
-                      />
-                    </g>
-                  );
-                })}
-              </svg>
+                      </g>
+                    );
+                  })}
+                </svg>
+              )}
             </div>
 
             {braidEnd && (
