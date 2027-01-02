@@ -16,7 +16,6 @@ import {
   BRAID_SEGMENTS,
   SIDE_KNOT_CENTER,
   SLIDE_LIMIT,
-  isCombination,
   smallBeadAngle,
   CORD_CANVAS,
   CORD_GEOMETRY,
@@ -113,6 +112,8 @@ export default function Builder({
   // Geseran seluruh bagian depan (anyaman + simpul samping), dalam radian.
   const [frontOffset, setFrontOffset] = useState(0);
   const slidingRef = useRef<number | null>(null);
+
+  const [swapBraid, setSwapBraid] = useState(false);
 
   const previewRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState>(null);
@@ -259,19 +260,7 @@ export default function Builder({
     const isSingleChoice =
       isCord ||
       (isBracelet &&
-        ["cord_stopper", "cord_ujung"].includes(component.component_key));
-
-    // Tali kombinasi maksimal 1 per gelang.
-    const otherCombination = design.some(
-      (item) =>
-        item.componentId !== component.id &&
-        isCombination(variantMap.get(item.variantId)?.image_url ?? null)
-    );
-
-    if (isCombination(variant.image_url) && otherCombination) {
-      setNotice("Tali kombinasi maksimal 1 per gelang");
-      return;
-    }
+        ["cord_stopper", "cord_kombinasi"].includes(component.component_key));
 
     if (isSingleChoice && currentCount > 0 && currentCount >= baseCount) {
       if (
@@ -440,14 +429,22 @@ export default function Builder({
       ? selectedVariants.find((item) => item.component.component_key === key)
       : undefined;
   const sideKnot = frontPart("cord_npc_1");
-  const braid = frontPart("cord_npc_2");
-  const braidEnd = frontPart("cord_ujung");
+  const bigCord = frontPart("cord_npc_2");
+  const combination = frontPart("cord_kombinasi");
+  // Bila keduanya dipilih: satu di tengah, satu di kedua ujung.
+  const braid = (swapBraid ? bigCord : combination) ?? bigCord ?? combination;
+  const braidEnd =
+    bigCord && combination
+      ? braid === bigCord
+        ? combination
+        : bigCord
+      : undefined;
 
   const previewItems = selectedVariants.filter(
     (item) =>
       getCordLayer(item.component) < 0 &&
       item !== adjuster &&
-      item !== braidEnd
+      item !== combination
   );
 
   const cordImage = cordItems.find(
@@ -720,7 +717,8 @@ export default function Builder({
                     height={CORD_CANVAS.height * cordScale}
                   />
                 ) : cordItems.every(
-                    (item) => item === sideKnot || item === braid
+                    (item) =>
+                      item === sideKnot || item === bigCord || item === combination
                   ) ? (
                   isVertical ? (
                     <ellipse
@@ -880,6 +878,16 @@ export default function Builder({
                 })}
               </svg>
             </div>
+
+            {braidEnd && (
+              <button
+                type="button"
+                className={`mt-3 ${buttonStyle()}`}
+                onClick={() => setSwapBraid((value) => !value)}
+              >
+                Tukar tali tengah dan ujung
+              </button>
+            )}
 
             <div className="mt-5 grid grid-cols-3 divide-x divide-[#dedbd3] border border-[#dedbd3]">
               <div className="p-3 text-center">
