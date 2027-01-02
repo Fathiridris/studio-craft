@@ -83,3 +83,20 @@ export const CORD_GEOMETRY: Record<
   "/images/materials/gelang/tali-hijau.png": { cx: 771, cy: 502, rx: 443, ry: 418 },
   "/images/materials/gelang/tali-cokelat.png": { cx: 772, cy: 506, rx: 432, ry: 390 },
 };
+
+// Bagian depan gelang (sudut dalam radian, diukur dari tengah bawah).
+export const BRAID_HALF = 0.85;
+export const BRAID_SEGMENTS = 6;
+export const SIDE_KNOT_CENTER = 1.12;
+export const SLIDE_LIMIT = 0.8;
+const SMALL_BEAD_STEP = 0.165;
+
+export const isCombination = (imageUrl: string | null) =>
+  Boolean(imageUrl?.includes("/kombinasi-"));
+
+/** Manik kecil duduk di simpul samping, bergantian kiri dan kanan (3 per sisi). */
+export function smallBeadAngle(index: number) {
+  const side = index % 2 === 0 ? 1 : -1;
+  const slot = Math.floor(index / 2);
+  return Math.PI / 2 + side * (SIDE_KNOT_CENTER + (slot - 1) * SMALL_BEAD_STEP);
+}

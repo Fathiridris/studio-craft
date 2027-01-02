@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { frontAngles, itemWidthMm, maxForComponent } from "./builder-rules";
+import {
+  frontAngles,
+  isCombination,
+  itemWidthMm,
+  maxForComponent,
+  smallBeadAngle,
+} from "./builder-rules";
 
 describe("aturan custom gelang", () => {
   it("charm maksimal 2, manik bawaan + 2", () => {
@@ -25,5 +31,18 @@ describe("aturan custom gelang", () => {
     expect(centre).toBe(Math.PI / 2);
     expect(mid).toBeGreaterThan(centre);
     expect(small).toBeLessThan(centre);
+  });
+});
+
+describe("bagian depan gelang", () => {
+  it("manik kecil terbagi 3 di kiri dan 3 di kanan", () => {
+    const angles = Array.from({ length: 6 }, (_, i) => smallBeadAngle(i));
+    expect(angles.filter((a) => a > Math.PI / 2)).toHaveLength(3);
+    expect(angles.filter((a) => a < Math.PI / 2)).toHaveLength(3);
+  });
+
+  it("mengenali tali kombinasi", () => {
+    expect(isCombination("/images/materials/gelang/kombinasi-05.png")).toBe(true);
+    expect(isCombination(null)).toBe(false);
   });
 });

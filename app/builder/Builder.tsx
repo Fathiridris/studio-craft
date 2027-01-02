@@ -12,6 +12,12 @@ import {
   saveBuilderDraft,
 } from "@/lib/builder-draft";
 import {
+  BRAID_HALF,
+  BRAID_SEGMENTS,
+  SIDE_KNOT_CENTER,
+  SLIDE_LIMIT,
+  isCombination,
+  smallBeadAngle,
   CORD_CANVAS,
   CORD_GEOMETRY,
   MAX_EXTRA_ITEMS,
@@ -103,6 +109,10 @@ export default function Builder({
   const [previewPositions, setPreviewPositions] = useState<
     Record<string, Record<number, PreviewPosition>>
   >({});
+
+  // Geseran seluruh bagian depan (anyaman + simpul samping), dalam radian.
+  const [frontOffset, setFrontOffset] = useState(0);
+  const slidingRef = useRef<number | null>(null);
 
   const previewRef = useRef<SVGSVGElement | null>(null);
   const dragRef = useRef<DragState>(null);
@@ -247,7 +257,21 @@ export default function Builder({
     const isCord = getCordLayer(component) >= 0;
 
     const isSingleChoice =
-      isCord || (isBracelet && component.component_key === "cord_stopper");
+      isCord ||
+      (isBracelet &&
+        ["cord_stopper", "cord_ujung"].includes(component.component_key));
+
+    // Tali kombinasi maksimal 1 per gelang.
+    const otherCombination = design.some(
+      (item) =>
+        item.componentId !== component.id &&
+        isCombination(variantMap.get(item.variantId)?.image_url ?? null)
+    );
+
+    if (isCombination(variant.image_url) && otherCombination) {
+      setNotice("Tali kombinasi maksimal 1 per gelang");
+      return;
+    }
 
     if (isSingleChoice && currentCount > 0 && currentCount >= baseCount) {
       if (
@@ -411,8 +435,19 @@ export default function Builder({
         )
       : undefined;
 
+  const frontPart = (key: string) =>
+    product.code === "bracelet"
+      ? selectedVariants.find((item) => item.component.component_key === key)
+      : undefined;
+  const sideKnot = frontPart("cord_npc_1");
+  const braid = frontPart("cord_npc_2");
+  const braidEnd = frontPart("cord_ujung");
+
   const previewItems = selectedVariants.filter(
-    (item) => getCordLayer(item.component) < 0 && item !== adjuster
+    (item) =>
+      getCordLayer(item.component) < 0 &&
+      item !== adjuster &&
+      item !== braidEnd
   );
 
   const cordImage = cordItems.find(
@@ -477,7 +512,63 @@ export default function Builder({
       pxPerMm,
   }));
 
-  const defaultAngles = frontAngles(previewSizes, ringRadiusX);
+  const isSmallBead = (key: string) =>
+    product.code === "bracelet" && key === "manik_npc_2";
+
+  const mainAngles = frontAngles(
+    previewSizes.filter((item) => !isSmallBead(item.componentKey)),
+    ringRadiusX
+  );
+  let mainIndex = 0;
+  let smallIndex = 0;
+  const defaultAngles = previewSizes.map(
+    (item) =>
+      (isSmallBead(item.componentKey)
+        ? smallBeadAngle(smallIndex++)
+        : mainAngles[mainIndex++]) +
+      (product.code === "bracelet" ? frontOffset : 0)
+  );
+
+  // Potongan anyaman diletakkan mengikuti lengkung gelang.
+  function segment(
+    key: string,
+    url: string,
+    offset: number,
+    length: number
+  ) {
+    const angle = Math.PI / 2 + frontOffset + offset;
+    const x = PREVIEW_CENTER + ringRadiusX * Math.cos(angle);
+    const y = PREVIEW_CENTER + ringRadiusY * Math.sin(angle);
+    const thickness = ringRadiusX * (key.startsWith("side") ? 0.28 : 0.23);
+
+    return (
+      <image
+        key={key}
+        href={url}
+        x={x - thickness / 2}
+        y={y - length / 2}
+        width={thickness}
+        height={length}
+        preserveAspectRatio="none"
+        transform={`rotate(${(angle * 180) / Math.PI} ${x} ${y})`}
+      />
+    );
+  }
+
+  function slideFront(event: React.PointerEvent<SVGGElement>) {
+    if (slidingRef.current !== event.pointerId || !previewRef.current) return;
+
+    const rect = previewRef.current.getBoundingClientRect();
+    const svgX =
+      ((event.clientX - rect.left) / rect.width) * VIEW_SIZE - VIEW_PAD;
+    const svgY =
+      ((event.clientY - rect.top) / rect.height) * VIEW_SIZE - VIEW_PAD;
+    const angle = Math.atan2(svgY - PREVIEW_CENTER, svgX - PREVIEW_CENTER);
+
+    setFrontOffset(
+      Math.max(-SLIDE_LIMIT, Math.min(SLIDE_LIMIT, angle - Math.PI / 2))
+    );
+  }
 
   function getItemPosition(itemIndex: number, previewIndex: number) {
     const saved = currentPositions[itemIndex];
@@ -628,7 +719,9 @@ export default function Builder({
                     width={CORD_CANVAS.width * cordScale}
                     height={CORD_CANVAS.height * cordScale}
                   />
-                ) : cordItems.length === 0 ? (
+                ) : cordItems.every(
+                    (item) => item === sideKnot || item === braid
+                  ) ? (
                   isVertical ? (
                     <ellipse
                       cx={PREVIEW_CENTER}
@@ -682,6 +775,44 @@ export default function Builder({
                     );
                   })
                 )}
+
+                <g
+                  className="cursor-grab active:cursor-grabbing"
+                  onPointerDown={(event) => {
+                    event.preventDefault();
+                    slidingRef.current = event.pointerId;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={slideFront}
+                  onPointerUp={() => (slidingRef.current = null)}
+                  onPointerCancel={() => (slidingRef.current = null)}
+                >
+                  {braid?.variant.image_url &&
+                    Array.from({ length: BRAID_SEGMENTS }, (_, i) => {
+                      const step = (BRAID_HALF * 2) / BRAID_SEGMENTS;
+                      const isEnd = i < 2 || i >= BRAID_SEGMENTS - 2;
+                      const url =
+                        (isEnd && braidEnd?.variant.image_url) ||
+                        braid.variant.image_url!;
+
+                      return segment(
+                        `braid-${i}`,
+                        url,
+                        -BRAID_HALF + step * (i + 0.5),
+                        step * ringRadiusX * 1.18
+                      );
+                    })}
+
+                  {sideKnot?.variant.image_url &&
+                    [-1, 1].map((side) =>
+                      segment(
+                        `side-${side}`,
+                        sideKnot.variant.image_url!,
+                        side * SIDE_KNOT_CENTER,
+                        ringRadiusX * 0.54
+                      )
+                    )}
+                </g>
 
                 {adjuster?.variant.image_url && (
                   // Gambar simpul berdiri tegak, diputar agar mendatar.
@@ -829,7 +960,9 @@ export default function Builder({
                       <p className="text-sm font-medium">{component.name}</p>
 
                       <p className="mt-1 text-xs text-[#716c63]">
-                        {rule.default_quantity > 0
+                        {!rule.is_required
+                          ? "Opsional, sudah termasuk harga"
+                          : rule.default_quantity > 0
                           ? `Komposisi bawaan: ${rule.default_quantity} item`
                           : "Pilihan tambahan"}
                       </p>
